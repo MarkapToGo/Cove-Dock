@@ -82,10 +82,7 @@ enum TileMenu {
         menu.addItem(running.isHidden ? actionItem(text("Show")) { running.unhide(); running.activate(options: []) } : actionItem(text("Hide")) { running.hide() })
         menu.addItem(option(actionItem(text("Hide Others")) { DockActions.hideOthers(app) }))
         menu.addItem(actionItem(text("Quit")) { running.terminate() })
-        menu.addItem(option(actionItem(text("Force Quit")) {
-            let isSure = DockActions.alert(String(format: text("Force “%@” to quit?"), OpenApps.shared.name(of: .app(app))), text("Unsaved changes are lost."), [text("Cancel"), text("Force Quit")]) == .alertSecondButtonReturn
-            if isSure { running.forceTerminate() }
-        }))
+        menu.addItem(option(actionItem(text("Force Quit")) { DockActions.forceQuit(running, OpenApps.shared.name(of: .app(app))) }))
     }
 
     private static func fill(_ menu: NSMenu, folder path: String) {

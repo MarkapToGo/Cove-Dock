@@ -119,6 +119,18 @@ final class Windows {
         AXUIElementSetAttributeValue(element, "AXFullScreen" as CFString, isFull ? kCFBooleanFalse : kCFBooleanTrue)
     }
 
+    /// `frame` counts from the upper left corner of the first screen, as macOS does for windows of other apps. Without a size the window only moves.
+    func move(_ item: Item, to origin: CGPoint, size: CGSize? = nil, of app: DockApp) {
+        guard let element = item.element else { return }
+        show(item, of: app)
+        func set(_ name: String, _ value: AXValue?) { if let value { AXUIElementSetAttributeValue(element, name as CFString, value) } }
+        var origin = origin
+        // The size once more at the end: on another screen the first one may have been cut.
+        if var size { set("AXSize", AXValueCreate(.cgSize, &size)) }
+        set("AXPosition", AXValueCreate(.cgPoint, &origin))
+        if var size { set("AXSize", AXValueCreate(.cgSize, &size)) }
+    }
+
     private func raise(_ element: AXUIElement, _ app: DockApp) {
         AXUIElementPerformAction(element, "AXRaise" as CFString)
         OpenApps.shared.running(app)?.activate(options: [])
@@ -161,6 +173,7 @@ final class Windows {
     }
 
     private static func image(of id: Int, in content: SCShareableContent, largest: CGFloat) async -> CGImage? {
+        guard largest > 0 else { return nil }
         guard let source = content.windows.first(where: { Int($0.windowID) == id }), source.frame.width > 1 else { return nil }
         let options = SCStreamConfiguration()
         let scale = min(2, largest / max(source.frame.width, source.frame.height))

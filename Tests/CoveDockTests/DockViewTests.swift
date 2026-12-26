@@ -222,9 +222,60 @@ import Testing
         #expect(abs(host.fittingSize.width - (208 + 98 + 24 + 6 + 20)) < 2, "\(host.fittingSize)")
         model.set((1...14).map { (item($0, 1600, 1000), nil) })
         #expect(model.rows.map(\.count) == [5, 5, 4])
-        // Never higher than three rows, however many windows there are.
+        #expect(!model.isList)
+        // More than three rows of pictures become a list of titles, which does not grow without end.
         model.set((1...40).map { (item($0, 1600, 1000), nil) })
-        #expect(model.rows.count == 3)
+        #expect(model.isList)
+        host.layoutSubtreeIfNeeded()
+        #expect(host.fittingSize.width < 400 && host.fittingSize.height < 450, "\(host.fittingSize)")
+    }
+
+    /// Real events of the mouse, sent to a preview in its own window.
+    @Test func previewsAnswerTheMouse() async throws {
+        let model = PreviewModel(app: DockApp(id: "com.apple.Notes", path: "/System/Applications/Notes.app"), height: 130, room: 1200)
+        // Any element will do: it stands for the right to control the window.
+        model.set((1...2).map { (Windows.Item(id: $0, title: "Window \($0)", isShrunk: false, isFront: false, element: AXUIElementCreateSystemWide(), frame: CGRect(x: 0, y: 0, width: 1600, height: 1000)), nil) })
+        var told: [String] = []
+        model.act = { told.append("\($0.id) \($1)") }
+        model.actOnApp = { told.append("\($0)") }
+        model.onDrag = { window, isOver in if isOver || told.last != "drag \(window.id)" { told.append(isOver ? "drop \(window.id)" : "drag \(window.id)") } }
+        let host = PreviewHost(rootView: PreviewContent(model: model))
+        host.onMove = { model.move(to: $0) }
+        host.onMiddleClick = { told.append("middle \(model.pointed ?? 0)") }
+        host.onRightClick = { _ in told.append("menu \(model.pointed ?? 0)") }
+        let panel = NSPanel(contentRect: NSRect(origin: NSPoint(x: 300, y: 300), size: host.fittingSize), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        panel.contentView = host
+        panel.orderFrontRegardless()
+        defer { panel.close() }
+        try await Task.sleep(for: .milliseconds(200))
+        let height = host.bounds.height, width = host.bounds.width
+        func send(_ kind: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) async throws {
+            let event = try #require(NSEvent.mouseEvent(with: kind, location: NSPoint(x: x, y: height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            switch kind {
+            case .mouseMoved: host.mouseMoved(with: event)
+            case .otherMouseUp: host.onMiddleClick()
+            case .rightMouseDown: host.rightMouseDown(with: event)
+            default: panel.sendEvent(event)
+            }
+            try await Task.sleep(for: .milliseconds(60))
+        }
+        func click(_ x: CGFloat, _ y: CGFloat) async throws {
+            try await send(.mouseMoved, x, y)
+            try await send(.leftMouseDown, x, y)
+            try await send(.leftMouseUp, x, y)
+        }
+        let first = try #require(model.places[1]), second = try #require(model.places[2])
+        try await click(first.midX, first.midY)
+        try await send(.rightMouseDown, first.midX, first.midY)
+        // The buttons of the second window: 6 to the picture, 6 + 5 to the first button, 20 from one to the next.
+        for number in 0...2 { try await click(second.minX + 24 + CGFloat(number) * 20, second.minY + 24) }
+        // The buttons of the app, from the right: 10 + 6 to the last one, 24 from one to the next.
+        for number in 0...3 { try await click(width - 27 - CGFloat(number) * 24, 20) }
+        try await send(.leftMouseDown, first.midX, first.midY)
+        for step in 1...4 { try await send(.leftMouseDragged, first.midX, first.midY - CGFloat(step) * 40) }
+        try await send(.leftMouseUp, first.midX, first.midY - 160)
+        #expect(told == ["1 show", "menu 1", "2 close", "2 shrink", "2 fill", "forceQuit", "quit", "hide", "closeAll", "drag 1", "drop 1"], "\(told)")
     }
 
     @Test func aShrunkWindowKeepsItsLastPicture() throws {
@@ -255,7 +306,12 @@ import Testing
         let start = CACurrentMediaTime(), found = await Windows.shared.all(of: .current, largest: 520), time = CACurrentMediaTime() - start
         print("PREVIEW \(found.count) windows, \(found.filter { $0.1 != nil }.count) pictures in \(Int(time * 1000)) ms")
         let model = PreviewModel(app: DockApp(id: "com.apple.Notes", path: "/System/Applications/Notes.app"), height: 130, room: 1200)
-        model.set(found.filter { item, _ in looks.contains { $0.0 == item.title } })
+        model.set(found.filter { item, _ in looks.contains { $0.0 == item.title } }.map { item, picture in
+            var item = item
+            item.element = AXUIElementCreateSystemWide()
+            item.isElsewhere = false
+            return (item, picture)
+        })
         let host = NSHostingView(rootView: PreviewContent(model: model))
         let panel = NSWindow(contentRect: NSRect(origin: NSPoint(x: 700, y: 110), size: host.fittingSize), styleMask: .borderless, backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false

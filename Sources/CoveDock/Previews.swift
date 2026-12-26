@@ -9,7 +9,9 @@ final class Previews {
 
     private var panel: NSPanel?, dock: DockController?, shown: DockEntry?, hovered: DockEntry?, clicked: DockEntry?
     private var opening: Task<Void, Never>?, watching: Task<Void, Never>?, peeking: Task<Void, Never>?
-    private var peek: NSPanel?
+    private var peek: NSPanel?, ghost: NSPanel?
+    /// A menu is open or a window is being dragged, so the preview stays although the pointer has left it.
+    private var isBusy = false
     private var model: PreviewModel?
 
     /// Where a preview starts: above the icon, which moves with the pointer.
@@ -44,10 +46,27 @@ final class Previews {
         let model = PreviewModel(app: app, height: Choices.previewHeight, room: dock.view.side == .bottom ? area.width - 60 : area.width * 0.45)
         model.set(found)
         model.act = { [weak self] window, deed in self?.act(window, deed, entry, app) }
+        model.actOnApp = { [weak self] deed in self?.act(on: running, deed, entry, app) }
+        model.onDrag = { [weak self] window, isOver in self?.drag(window, app, isOver) }
         model.onPoint = { [weak self] window in self?.point(at: window) }
         let host = PreviewHost(rootView: PreviewContent(model: model))
         host.onMove = { [weak model] in model?.move(to: $0) }
         host.onMiddleClick = { [weak model] in if let model, let window = model.windows.first(where: { $0.id == model.pointed }) { model.act(window, .close) } }
+        host.onRightClick = { [weak self, weak model, weak host] event in
+            guard let self, let model, let host, let window = model.windows.first(where: { $0.id == model.pointed }) else { return }
+            isBusy = true
+            endPeek()
+            NSMenu.popUpContextMenu(menu(window, model), with: event, for: host)
+            isBusy = false
+        }
+        host.onScroll = { [weak model] x, y, isNew in
+            guard let model, !model.isList else { return false }
+            if isNew { model.swipe = Swipe() }
+            if let way = model.swipe.move(x: x, y: y, side: dock.view.side), let window = model.windows.first(where: { $0.id == model.pointed }) {
+                if way == .away { model.act(window, .place(.all)) } else if !window.isShrunk { model.act(window, .shrink) }
+            }
+            return true
+        }
         let isNew = panel == nil, panel = panel ?? make()
         panel.contentView = host
         (self.panel, self.dock, self.model, shown) = (panel, dock, model, entry)
@@ -63,11 +82,11 @@ final class Previews {
             var misses = 0, rounds = 0, known = found.map(\.0.id)
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(150))
-                misses = hovered == entry || panel.frame.insetBy(dx: -16, dy: -16).contains(NSEvent.mouseLocation) ? 0 : misses + 1
+                misses = isBusy || hovered == entry || panel.frame.insetBy(dx: -16, dy: -16).contains(NSEvent.mouseLocation) ? 0 : misses + 1
                 if misses > 1 { break }
                 rounds += 1
                 guard rounds % 6 == 0 else { continue }
-                let now = await Windows.shared.all(of: running, largest: model.height * 4)
+                let now = await Windows.shared.all(of: running, largest: model.isList ? 0 : model.height * 4)
                 if Task.isCancelled { return }
                 if now.isEmpty { break }
                 model.set(now)
@@ -116,7 +135,90 @@ final class Previews {
         // The others stay visible, so that several windows can be closed one after the other.
         case .close: Windows.shared.close(window)
         case .shrink: Windows.shared.shrink(window)
+        case .closeOthers: for other in model?.windows ?? [] where other.id != window.id { Windows.shared.close(other) }
+        case .place(let place):
+            let area = freeArea(NSScreen.screens.first { $0.frame.intersects(cocoa(window.frame ?? .zero)) } ?? NSScreen.screens[0])
+            dismiss(entry)
+            Windows.shared.move(window, to: place.frame(in: area).origin, size: place.frame(in: area).size, of: app)
         }
+    }
+
+    private func act(on running: NSRunningApplication, _ deed: PreviewModel.AppDeed, _ entry: DockEntry, _ app: DockApp) {
+        endPeek()
+        switch deed {
+        case .closeAll: for window in model?.windows ?? [] { Windows.shared.close(window) }
+        case .hide: dismiss(entry); if running.isHidden { running.unhide(); running.activate(options: []) } else { running.hide() }
+        case .quit: dismiss(entry); running.terminate()
+        case .forceQuit: dismiss(entry); DockActions.forceQuit(running, OpenApps.shared.name(of: .app(app)))
+        }
+    }
+
+    private func menu(_ window: Windows.Item, _ model: PreviewModel) -> NSMenu {
+        let menu = NSMenu()
+        func add(_ title: String, _ deed: PreviewModel.Deed) { menu.addItem(actionItem(text(title)) { model.act(window, deed) }) }
+        add("Bring to Front", .show)
+        guard window.element != nil else { return menu }
+        menu.addItem(.separator())
+        add("Fill Screen", .place(.all))
+        add("Left Half", .place(.left))
+        add("Right Half", .place(.right))
+        add("Full Screen", .fill)
+        menu.addItem(.separator())
+        add(window.isShrunk ? "Bring Back" : "Minimize", .shrink)
+        add("Close", .close)
+        if model.windows.count > 1 { add("Close Others", .closeOthers) }
+        return menu
+    }
+
+    /// macOS counts places of windows from the top of the first screen, AppKit from its bottom.
+    private func cocoa(_ frame: CGRect) -> NSRect { NSRect(x: frame.minX, y: NSScreen.screens[0].frame.maxY - frame.maxY, width: frame.width, height: frame.height) }
+
+    /// What the menu bar and a Dock that is always visible leave over, from the upper left corner.
+    private func freeArea(_ screen: NSScreen) -> CGRect {
+        var area = screen.visibleFrame
+        if !Choices.isOn(Choices.hidesKey) {
+            let depth = Choices.layout.thickness + 10
+            switch Choices.side {
+            case .bottom: area.origin.y += depth; area.size.height -= depth
+            case .left: area.origin.x += depth; area.size.width -= depth
+            case .right: area.size.width -= depth
+            }
+        }
+        return cocoa(area)
+    }
+
+    // MARK: Dragging a window out
+
+    private func drag(_ window: Windows.Item, _ app: DockApp, _ isOver: Bool) {
+        guard window.element != nil, let panel, let model else { return }
+        let mouse = NSEvent.mouseLocation, size = model.size(of: window)
+        if !isOver {
+            if ghost == nil {
+                isBusy = true
+                endPeek()
+                let ghost = make(), view = NSView()
+                view.wantsLayer = true
+                view.layer?.contents = model.pictures[window.id] ?? NSWorkspace.shared.icon(forFile: app.path)
+                view.layer?.contentsGravity = .resizeAspect
+                ghost.contentView = view
+                ghost.ignoresMouseEvents = true
+                ghost.alphaValue = 0.85
+                ghost.level = NSWindow.Level(rawValue: panel.level.rawValue + 1)
+                self.ghost = ghost
+            }
+            ghost?.setFrame(NSRect(x: mouse.x - size.width / 2, y: mouse.y - size.height / 2, width: size.width, height: size.height), display: true)
+            ghost?.orderFrontRegardless()
+            return
+        }
+        ghost?.close()
+        ghost = nil
+        isBusy = false
+        // Let go over the preview: nothing happens.
+        guard !panel.frame.contains(mouse), let frame = window.frame else { return }
+        let area = freeArea(NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.screens[0]), top = NSScreen.screens[0].frame.maxY - mouse.y
+        dismiss(shown)
+        // The middle of the title bar comes to the pointer, and the title bar stays within reach.
+        Windows.shared.move(window, to: CGPoint(x: mouse.x - frame.width / 2, y: min(max(top - 14, area.minY), area.maxY - 40)), of: app)
     }
 
     // MARK: The window in full size
@@ -159,6 +261,8 @@ final class Previews {
     private func close() {
         watching?.cancel()
         endPeek()
+        ghost?.close()
+        (ghost, isBusy) = (nil, false)
         guard let panel else { return }
         dock?.view.isHeld = false
         (self.panel, dock, model, shown) = (nil, nil, nil, nil)
@@ -168,8 +272,10 @@ final class Previews {
 
 /// Takes the first click, although its window is never in front. The middle button closes a window, as in a browser.
 /// SwiftUI notices the pointer only in the app in front, which a Dock never is, so it is followed here.
-private final class PreviewHost<Content: View>: NSHostingView<Content> {
-    var onMiddleClick = {}, onMove: (CGPoint?) -> Void = { _ in }
+final class PreviewHost<Content: View>: NSHostingView<Content> {
+    var onMiddleClick = {}, onMove: (CGPoint?) -> Void = { _ in }, onRightClick: (NSEvent) -> Void = { _ in }
+    /// How far the fingers went to the right and up, and whether a new swipe begins. Tells whether it was used.
+    var onScroll: (CGFloat, CGFloat, Bool) -> Bool = { _, _, _ in false }
     private var area: NSTrackingArea?
 
     override func updateTrackingAreas() {
@@ -189,16 +295,30 @@ private final class PreviewHost<Content: View>: NSHostingView<Content> {
     override func mouseEntered(with event: NSEvent) { super.mouseEntered(with: event); tell(event) }
     override func mouseExited(with event: NSEvent) { super.mouseExited(with: event); onMove(nil) }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func rightMouseDown(with event: NSEvent) { onRightClick(event) }
+
+    override func scrollWheel(with event: NSEvent) {
+        // The rest of the movement after the fingers have left does not count.
+        let sign: CGFloat = event.isDirectionInvertedFromDevice ? 1 : -1, isSwipe = event.hasPreciseScrollingDeltas && event.momentumPhase.isEmpty
+        if !isSwipe || !onScroll(event.scrollingDeltaX * sign, -event.scrollingDeltaY * sign, event.phase.contains(.began)) { super.scrollWheel(with: event) }
+    }
+
     override func otherMouseUp(with event: NSEvent) { if event.buttonNumber == 2 { onMiddleClick() } else { super.otherMouseUp(with: event) } }
 }
 
 final class PreviewModel: ObservableObject {
-    enum Deed { case show, close, shrink, fill }
+    enum Deed { case show, close, shrink, fill, closeOthers, place(WindowPlace) }
+    enum AppDeed { case closeAll, hide, quit, forceQuit }
 
     let app: DockApp, height: CGFloat, room: CGFloat
     @Published private(set) var windows: [Windows.Item] = []
     @Published private(set) var pictures: [Int: CGImage] = [:]
     @Published private(set) var pointed: Int?
+    @Published private(set) var isOver = false
+    var swipe = Swipe()
+    var actOnApp: (AppDeed) -> Void = { _ in }
+    /// A window is dragged, and at the end once more with true.
+    var onDrag: (Windows.Item, Bool) -> Void = { _, _ in }
     var act: (Windows.Item, Deed) -> Void = { _, _ in }
     var onPoint: (Windows.Item?) -> Void = { _ in }
 
@@ -214,8 +334,12 @@ final class PreviewModel: ObservableObject {
     /// Where each window is, from the upper left corner of the preview.
     var places: [Int: CGRect] = [:]
 
+    /// The visible part of the list, which can be longer.
+    var listArea: CGRect?
+
     func move(to point: CGPoint?) {
-        let window = point.flatMap { point in windows.first { places[$0.id]?.contains(point) == true } }
+        if isOver != (point != nil) { isOver = point != nil }
+        let window = point.flatMap { point in !isList || listArea?.contains(point) != false ? windows.first { places[$0.id]?.contains(point) == true } : nil }
         guard window?.id != pointed else { return }
         pointed = window?.id
         onPoint(window)
@@ -225,8 +349,10 @@ final class PreviewModel: ObservableObject {
         Rows.size(of: window.frame?.size ?? pictures[window.id].map { CGSize(width: $0.width, height: $0.height) }, height: height)
     }
 
-    /// No more rows than fit on the screen.
-    var rows: [[Windows.Item]] { Rows.fill(windows.map { size(of: $0).width + 12 }, gap: 6, room: room).prefix(3).map { $0.map { windows[$0] } } }
+    var rows: [[Windows.Item]] { Rows.fill(windows.map { size(of: $0).width + 12 }, gap: 6, room: room).map { $0.map { windows[$0] } } }
+
+    /// Only titles: when the user wants it so, or when the pictures would fill more than three rows.
+    var isList: Bool { height == 0 || rows.count > 3 }
 }
 
 struct PreviewContent: View {
@@ -238,17 +364,109 @@ struct PreviewContent: View {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: model.app.path)).resizable().frame(width: 18, height: 18)
                 Text(OpenApps.shared.name(of: .app(model.app))).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 if model.windows.count > 1 { Text("\(model.windows.count)").font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit() }
+                Spacer(minLength: 14)
+                appButtons.opacity(model.isOver ? 1 : 0)
             }
-            .padding(.leading, 6)
-            VStack(spacing: 6) {
-                ForEach(Array(model.rows.enumerated()), id: \.offset) { _, row in
-                    HStack(spacing: 6) { ForEach(row) { window in PreviewItem(model: model, window: window, size: model.size(of: window)) } }
+            .padding(.horizontal, 6)
+            if model.isList {
+                ScrollView {
+                    VStack(spacing: 1) { ForEach(model.windows) { PreviewRow(model: model, window: $0) } }
                 }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(width: 320, height: min(CGFloat(model.windows.count) * 27, 14 * 27))
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.listArea = $0 }
+            } else {
+                VStack(spacing: 6) {
+                    ForEach(Array(model.rows.enumerated()), id: \.offset) { _, row in
+                        HStack(spacing: 6) { ForEach(row) { window in PreviewItem(model: model, window: window, size: model.size(of: window)) } }
+                    }
+                }
+                .frame(maxWidth: .infinity)
             }
         }
         .padding(10)
         .glassEffect(.regular, in: .rect(cornerRadius: 20))
         .fixedSize()
+    }
+
+    /// For the whole app. They appear with the pointer, so that the preview stays calm.
+    private var appButtons: some View {
+        HStack(spacing: 2) {
+            if model.windows.count > 1, model.windows.contains(where: { $0.element != nil }) { button("xmark.square", text("Close All Windows"), .closeAll) }
+            button("eye.slash", text("Hide or Show"), .hide)
+            button("power", text("Quit"), .quit)
+            button("bolt.fill", text("Force Quit"), .forceQuit, .red)
+        }
+    }
+
+    private func button(_ sign: String, _ title: String, _ deed: PreviewModel.AppDeed, _ color: Color = .primary) -> some View {
+        Button { model.actOnApp(deed) } label: {
+            Image(systemName: sign).font(.system(size: 11, weight: .semibold)).foregroundStyle(color).frame(width: 22, height: 20).background(.primary.opacity(0.1), in: .rect(cornerRadius: 6)).contentShape(.rect)
+        }
+        .buttonStyle(.plain).help(title).accessibilityLabel(title)
+    }
+}
+
+/// The buttons of a window, in the colors macOS gives them.
+private struct WindowButtons: View {
+    let model: PreviewModel, window: Windows.Item
+
+    var body: some View {
+        HStack(spacing: 6) {
+            button("xmark", Color(red: 1, green: 0.37, blue: 0.34), text("Close"), .close)
+            button("minus", Color(red: 1, green: 0.74, blue: 0.18), window.isShrunk ? text("Bring Back") : text("Minimize"), .shrink)
+            button("arrow.up.left.and.arrow.down.right", Color(red: 0.16, green: 0.78, blue: 0.25), text("Full Screen"), .fill)
+        }
+    }
+
+    private func button(_ sign: String, _ color: Color, _ title: String, _ deed: PreviewModel.Deed) -> some View {
+        Button { model.act(window, deed) } label: {
+            Image(systemName: sign).font(.system(size: 7, weight: .bold)).foregroundStyle(.black.opacity(0.6)).frame(width: 14, height: 14).background(color, in: .circle).contentShape(.circle)
+        }
+        .buttonStyle(.plain).help(title).accessibilityLabel(title)
+    }
+}
+
+private extension View {
+    /// What a picture and a row of the list have in common.
+    func acts(_ model: PreviewModel, _ window: Windows.Item) -> some View {
+        contentShape(.rect)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.places[window.id] = $0 }
+            .onTapGesture { model.act(window, .show) }
+            .gesture(DragGesture(minimumDistance: 8).onChanged { _ in model.onDrag(window, false) }.onEnded { _ in model.onDrag(window, true) })
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { model.act(window, .show) }
+    }
+}
+
+private struct PreviewTitle: View {
+    let window: Windows.Item, isStrong: Bool
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if window.isShrunk { Image(systemName: "minus.circle").help(text("In the Dock")) }
+            if window.isElsewhere { Image(systemName: "rectangle.on.rectangle").help(text("On another desktop")) }
+            Text(window.title).lineLimit(1).truncationMode(.middle)
+        }
+        .foregroundStyle(Color.primary.opacity(window.isFront || isStrong ? 1 : 0.75))
+    }
+}
+
+private struct PreviewRow: View {
+    @ObservedObject var model: PreviewModel
+    let window: Windows.Item
+
+    var body: some View {
+        let isOver = model.pointed == window.id
+        HStack(spacing: 8) {
+            PreviewTitle(window: window, isStrong: isOver).font(.system(size: 12))
+            Spacer(minLength: 0)
+            if isOver, window.element != nil { WindowButtons(model: model, window: window) }
+        }
+        .padding(.horizontal, 8).frame(height: 26)
+        .background(Color.primary.opacity(isOver ? 0.18 : 0), in: .rect(cornerRadius: 7))
+        .acts(model, window)
     }
 }
 
@@ -268,38 +486,11 @@ private struct PreviewItem: View {
             }
             .frame(width: size.width, height: size.height)
             .opacity(window.isShrunk ? 0.55 : 1)
-            .overlay(alignment: .topLeading) { if isOver, window.element != nil { buttons.padding(6) } }
-            HStack(spacing: 4) {
-                if window.isShrunk { Image(systemName: "minus.circle").help(text("In the Dock")) }
-                if window.isElsewhere { Image(systemName: "rectangle.on.rectangle").help(text("On another desktop")) }
-                Text(window.title).lineLimit(1).truncationMode(.middle)
-            }
-            .font(.system(size: 11)).foregroundStyle(Color.primary.opacity(window.isFront || isOver ? 1 : 0.75)).frame(maxWidth: size.width)
+            .overlay(alignment: .topLeading) { if isOver, window.element != nil { WindowButtons(model: model, window: window).padding(5).background(.black.opacity(0.35), in: .capsule).padding(6) } }
+            PreviewTitle(window: window, isStrong: isOver).font(.system(size: 11)).frame(maxWidth: size.width)
         }
         .padding(6)
         .background(Color.primary.opacity(isOver ? 0.18 : 0), in: .rect(cornerRadius: 11))
-        .contentShape(.rect)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.places[window.id] = $0 }
-        .onTapGesture { model.act(window, .show) }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { model.act(window, .show) }
-    }
-
-    private var buttons: some View {
-        HStack(spacing: 6) {
-            button("xmark", Color(red: 1, green: 0.37, blue: 0.34), text("Close"), .close)
-            button("minus", Color(red: 1, green: 0.74, blue: 0.18), window.isShrunk ? text("Show") : text("Minimize"), .shrink)
-            button("arrow.up.left.and.arrow.down.right", Color(red: 0.16, green: 0.78, blue: 0.25), text("Full Screen"), .fill)
-        }
-        .padding(5)
-        .background(.black.opacity(0.35), in: .capsule)
-    }
-
-    private func button(_ sign: String, _ color: Color, _ title: String, _ deed: PreviewModel.Deed) -> some View {
-        Button { model.act(window, deed) } label: {
-            Image(systemName: sign).font(.system(size: 7, weight: .bold)).foregroundStyle(.black.opacity(0.6)).frame(width: 14, height: 14).background(color, in: .circle).contentShape(.circle)
-        }
-        .buttonStyle(.plain).help(title).accessibilityLabel(title)
+        .acts(model, window)
     }
 }

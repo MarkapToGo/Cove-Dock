@@ -18,7 +18,8 @@ enum Choices {
         if store.data(forKey: "Kept") == nil { copyApple() }
     }
 
-    static var previewHeight: CGFloat { min(max(store.double(forKey: previewHeightKey), 80), 240) }
+    /// 0 shows only the titles.
+    static var previewHeight: CGFloat { let height = store.double(forKey: previewHeightKey); return height == 0 ? 0 : min(max(height, 80), 240) }
 
     static func copyApple() {
         let apple = apple

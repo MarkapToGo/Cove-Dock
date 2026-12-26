@@ -69,6 +69,7 @@ private struct SettingsView: View {
                 }
                 if previews {
                     Picker(text("Size of the pictures"), selection: $previewHeight) {
+                        Text(text("Titles only")).tag(0.0)
                         Text(text("Small")).tag(100.0)
                         Text(text("Medium")).tag(130.0)
                         Text(text("Large")).tag(180.0)
