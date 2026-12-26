@@ -245,6 +245,31 @@ import Testing
         #expect(wrong == 0)
     }
 
+    @Test func growsOnlyWhenWanted() {
+        let (view, _) = make()
+        view.pointer = point(view, 2)
+        run(view, 0.5)
+        let large = view.places.map(\.size).max()!
+        view.grows = false
+        run(view, 0.5)
+        #expect(view.places.map(\.size).max()! == 70)
+        view.grows = true
+        run(view, 0.5)
+        #expect(view.places.map(\.size).max()! == large && large > 100)
+    }
+
+    @Test func voiceOverFindsAndPressesEveryIcon() throws {
+        let (view, _) = make()
+        run(view, 0.5)
+        let items = try #require(view.accessibilityChildren() as? [NSAccessibilityElement])
+        #expect(items.count == view.tiles.count { !$0.entry.isSeparator })
+        #expect(items.allSatisfy { $0.accessibilityLabel()?.isEmpty == false })
+        var clicked: DockEntry?
+        view.onClick = { entry, _, _ in clicked = entry }
+        #expect(items[0].accessibilityPerformPress())
+        #expect(clicked == view.tiles[0].entry)
+    }
+
     @Test func slidesAwayAndTellsWhenItIsGone() {
         let (view, _) = make()
         var isGone = false

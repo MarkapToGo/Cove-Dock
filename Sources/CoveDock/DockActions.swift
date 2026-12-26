@@ -41,6 +41,18 @@ enum DockActions {
         NotificationCenter.default.post(name: .dockChanged, object: nil)
     }
 
+    /// Files are held over something: folders open, and an app shows its windows, so that the files can be let go there.
+    static func sprang(_ entry: DockEntry) {
+        switch entry {
+        case .folder, .trash: OpenApps.shared.click(entry)
+        case .app(let app):
+            guard let running = OpenApps.shared.running(app) else { return }
+            running.activate(options: [])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { Expose.windowsOfFrontApp() }
+        case .window, .separator: break
+        }
+    }
+
     // MARK: Files
 
     static func dropped(_ files: [URL], _ entry: DockEntry, _ operation: NSDragOperation) {

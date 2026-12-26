@@ -67,7 +67,12 @@ enum AppleDockKeeper {
     static func watch(_ process: pid_t) -> Never {
         signal(SIGINT, SIG_IGN)
         signal(SIGHUP, SIG_IGN)
-        while kill(process, 0) == 0 { usleep(300_000) }
+        // It sleeps until macOS wakes it, so it costs nothing.
+        let isGone = DispatchSemaphore(value: 0)
+        let source = DispatchSource.makeProcessSource(identifier: process, eventMask: .exit, queue: .global())
+        source.setEventHandler { isGone.signal() }
+        source.activate()
+        while kill(process, 0) == 0 { _ = isGone.wait(timeout: .now() + 60) }
         // A new copy, for example after an update, takes over the hidden Dock.
         sleep(2)
         let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").filter { $0.processIdentifier != getpid() && $0.processIdentifier != process }

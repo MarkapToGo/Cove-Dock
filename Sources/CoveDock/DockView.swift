@@ -37,20 +37,26 @@ final class DockView: NSView {
     /// Kept while the icons shrink again after the pointer has left.
     private var lastPointer: CGFloat = 0
     private var grip: Grip?, holding: Task<Void, Never>?
-    private var dropTile: Tile?, guest: Tile?, menuTile: Tile?
+    private var dropTile: Tile? { didSet { if dropTile !== oldValue { spring() } } }
+    private var springing: Task<Void, Never>?
+    private var guest: Tile?, menuTile: Tile?
     private var waiting: [DockEntry]?
 
     var onHidden: () -> Void = {}
     var onClick: (DockEntry, NSEvent.ModifierFlags, NSRect) -> Void = { _, _, _ in }
     var onChange: (_ moved: DockEntry, _ entries: [DockEntry], _ isRemoved: Bool) -> Void = { _, _, _ in }
     var onDrop: ([URL], DockEntry, NSDragOperation) -> Void = { _, _, _ in }
+    var onSpring: (DockEntry) -> Void = { _ in }
     /// The icon under the pointer, or nil while something else goes on.
     var onHover: (DockEntry?, NSRect) -> Void = { _, _ in }
     private var hovered: DockEntry?
     var isShown = false { didSet { if isShown != oldValue { move() } } }
+    /// Whether the icons grow under the pointer.
+    var grows = true { didSet { if grows != oldValue { move() } } }
     /// An open folder keeps its Dock on screen.
     var isHeld = false
     var pointer: NSPoint? { didSet { if pointer != oldValue { if let pointer { lastPointer = along(pointer) }; move() } } }
+    private var isResizeCursor = false
     var isBusy: Bool { menuTile != nil || grip != nil || dropTile != nil || guest != nil || isHeld }
 
     /// The Dock floats a little above the edge, as Apple's does.
@@ -238,7 +244,7 @@ final class DockView: NSView {
         if case .move(let tile, let isOut) = grip { isDragging = true; if isOut { gone = tile } }
         approach(&out, isShown ? 1 : 0, 16)
         // Apple's icons take a tenth of a second to grow, softly at both ends.
-        let goal: CGFloat = (pointer != nil || menuTile != nil) && !isDragging ? 1 : 0
+        let goal: CGFloat = (pointer != nil || menuTile != nil) && grows && !isDragging ? 1 : 0
         if growth != goal {
             let step = isCalm ? 1 : time / 0.11
             growth = goal > growth ? min(growth + step, 1) : max(growth - step, 0)
@@ -318,6 +324,7 @@ final class DockView: NSView {
         }
         CATransaction.commit()
         placeLabel(bottom)
+        showCursor()
         return isJumping
     }
 
@@ -349,6 +356,64 @@ final class DockView: NSView {
         case .right: NSPoint(x: icon.minX - 3, y: icon.midY)
         }
         label.show(OpenApps.shared.name(of: tile.entry), at: point, side: side, in: bounds)
+    }
+
+    /// The dividing line changes the size, and the pointer says so. macOS lets only the app in front change it, unless told otherwise.
+    private func showCursor() {
+        let resizes = if case .resize = grip { true } else { grip == nil && menuTile == nil && pointer.flatMap(tile(at:))?.entry.isSeparator == true }
+        guard resizes || isResizeCursor else { return }
+        if !isResizeCursor { Self.allowCursor }
+        isResizeCursor = resizes
+        (resizes ? side == .bottom ? NSCursor.resizeUpDown : .resizeLeftRight : .arrow).set()
+    }
+
+    private static let allowCursor: Void = {
+        typealias Connection = @convention(c) () -> Int32
+        typealias Set = @convention(c) (Int32, Int32, CFString, CFTypeRef) -> Int32
+        let everywhere = UnsafeMutableRawPointer(bitPattern: -2)
+        guard let connection = dlsym(everywhere, "_CGSDefaultConnection"), let set = dlsym(everywhere, "CGSSetConnectionProperty") else { return }
+        let me = unsafeBitCast(connection, to: Connection.self)()
+        _ = unsafeBitCast(set, to: Set.self)(me, me, "SetsCursorInBackground" as CFString, kCFBooleanTrue)
+    }()
+
+    /// Files held over something open it after the time that is set for this on the Mac.
+    private func spring() {
+        springing?.cancel()
+        springing = nil
+        let store = UserDefaults.standard
+        guard let entry = dropTile?.entry, store.object(forKey: "com.apple.springing.enabled") as? Bool ?? true else { return }
+        let delay = store.object(forKey: "com.apple.springing.delay") as? Double ?? 0.5
+        springing = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(delay, 0.2)))
+            guard let self, !Task.isCancelled, dropTile?.entry == entry else { return }
+            onSpring(entry)
+        }
+    }
+
+    // MARK: VoiceOver
+
+    /// One icon, as VoiceOver and other helpers see it.
+    private nonisolated final class Item: NSAccessibilityElement {
+        // Only used on the main thread, on which macOS asks.
+        nonisolated(unsafe) var press: @MainActor () -> Void = {}, menu: @MainActor () -> Void = {}
+        override func accessibilityPerformPress() -> Bool { let press = press; MainActor.assumeIsolated { press() }; return true }
+        override func accessibilityPerformShowMenu() -> Bool { let menu = menu; MainActor.assumeIsolated { menu() }; return true }
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        tiles.filter { !$0.isLeaving && !$0.entry.isSeparator }.map { tile in
+            let item = Item()
+            item.press = { [weak self] in self?.onClick(tile.entry, [], tile.icon.frame) }
+            // Afterwards, because a menu keeps the one who asked waiting.
+            item.menu = { [weak self] in DispatchQueue.main.async { self?.showMenu(tile) } }
+            item.setAccessibilityParent(self)
+            item.setAccessibilityRole(.button)
+            item.setAccessibilityLabel(OpenApps.shared.name(of: tile.entry))
+            item.setAccessibilityFrameInParentSpace(tile.icon.frame)
+            let badge = tile.badge.isHidden ? "" : tile.number.string as? String ?? ""
+            item.setAccessibilityValue([tile.dot.isHidden ? "" : text("Open"), badge].filter { !$0.isEmpty }.joined(separator: ", "))
+            return item
+        }
     }
 
     // MARK: Pointer
@@ -396,7 +461,10 @@ final class DockView: NSView {
             pointer = nil
             carry(tile, to: point)
         case .move(let tile, _): carry(tile, to: point)
-        case .resize(let start, let tile): Choices.tile = (tile + away(point) - away(start)).rounded()
+        case .resize(let start, let tile):
+            let size = tile + away(point) - away(start)
+            // With Option only the sizes in which icons are drawn sharpest, as in Apple's Dock.
+            Choices.tile = event.modifierFlags.contains(.option) ? [16, 32, 64, 128].min { abs($0 - size) < abs($1 - size) }! : size.rounded()
         case nil: break
         }
     }

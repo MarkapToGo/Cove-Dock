@@ -59,7 +59,7 @@ enum Choices {
     static func isOn(_ key: String) -> Bool { store.bool(forKey: key) }
     static func toggle(_ key: String) { store.set(!isOn(key), forKey: key); changed() }
 
-    static var layout: DockLayout { DockLayout(tile: tile, largest: isOn(growsKey) ? min(max(store.double(forKey: largestKey), sizes.lowerBound), sizes.upperBound) : tile) }
+    static var layout: DockLayout { DockLayout(tile: tile, largest: min(max(store.double(forKey: largestKey), sizes.lowerBound), sizes.upperBound)) }
 
     /// How a folder opens, and in which order. Each folder has its own.
     enum FolderView: String, CaseIterable { case automatic, fan, grid, list }

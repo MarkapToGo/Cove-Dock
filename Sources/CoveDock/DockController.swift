@@ -31,6 +31,7 @@ final class DockController {
         view.onHover = { [weak self] entry, icon in if let self { Previews.shared.hover(entry, icon: panel.convertToScreen(icon), dock: self) } }
         view.onChange = DockActions.changed
         view.onDrop = DockActions.dropped
+        view.onSpring = DockActions.sprang
         apply()
     }
 
@@ -45,6 +46,7 @@ final class DockController {
         case .right: NSRect(x: screen.maxX - depth - 260, y: screen.minY, width: depth + 260, height: screen.height - menuBar)
         }
         if panel.frame != frame { panel.setFrame(frame, display: false) }
+        view.grows = Choices.isOn(Choices.growsKey)
         view.apply(layout, side: side)
         // A Dock that never hides would lie over full-screen apps.
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, hides ? .fullScreenAuxiliary : .fullScreenNone]
@@ -103,6 +105,8 @@ final class DockController {
         // While something is carried out of the Dock, the window has to go on noticing it.
         let takes = isInside || view.isBusy && !view.isHeld
         if panel.ignoresMouseEvents == takes { panel.ignoresMouseEvents = !takes }
+        // Control and Shift together turn growing around for as long as they are held, as in Apple's Dock.
+        view.grows = Choices.isOn(Choices.growsKey) != NSEvent.modifierFlags.isSuperset(of: [.control, .shift])
         view.pointer = isInside ? here : nil
     }
 }
