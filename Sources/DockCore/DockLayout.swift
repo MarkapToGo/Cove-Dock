@@ -18,13 +18,13 @@ public struct DockLayout: Equatable, Sendable {
 
     public init(tile: CGFloat, largest: CGFloat) { self.tile = tile; self.largest = max(tile, largest) }
 
-    /// Space between two icons, and between the icons and the edge of the Dock.
-    public var gap: CGFloat { (tile * 0.1).rounded() }
+    /// Space between two icons, and between the icons and the edge of the Dock. Measured on Apple's Dock, as is the space around a separator.
+    public var gap: CGFloat { (tile * 0.053).rounded() }
     public var padding: CGFloat { (tile * 0.12).rounded() }
     public var thickness: CGFloat { tile + 2 * padding }
     public var radius: CGFloat { (thickness * 0.3).rounded() }
 
-    private func length(_ slot: Slot) -> CGFloat { slot == .icon ? tile + gap : (tile * 0.3).rounded() }
+    private func length(_ slot: Slot) -> CGFloat { slot == .icon ? tile + gap : (tile * 0.5).rounded() }
 
     public func resting(_ slots: [Slot]) -> [Place] {
         var at = -slots.reduce(0) { $0 + length($1) } / 2

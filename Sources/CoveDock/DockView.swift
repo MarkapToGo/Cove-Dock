@@ -38,7 +38,6 @@ final class DockView: NSView {
         super.init(frame: frame)
         wantsLayer = true
         glass.cornerRadius = layout.radius
-        label.cornerRadius = 9
         labelText.font = .systemFont(ofSize: 13)
         labelText.alignment = .center
         let middle = NSView()
@@ -189,7 +188,8 @@ final class DockView: NSView {
         if labelText.stringValue != name { labelText.stringValue = name }
         let size = labelText.intrinsicContentSize
         let width = size.width + 24, middle = bounds.midX + places[index].middle
-        label.frame = NSRect(x: min(max(middle - width / 2, 4), bounds.width - width - 4), y: bottom + layout.padding + places[index].size + 14, width: width, height: size.height + 10)
+        label.frame = NSRect(x: min(max(middle - width / 2, 4), bounds.width - width - 4), y: bottom + layout.padding + places[index].size + 18, width: width, height: size.height + 10)
+        label.cornerRadius = label.frame.height / 2
         label.isHidden = false
     }
 
