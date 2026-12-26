@@ -5,34 +5,68 @@ public struct DockApp: Equatable, Hashable, Codable, Sendable {
     public init(id: String, path: String) { self.id = id; self.path = path }
 }
 
+/// A window that was shrunk into the Dock.
+public struct DockWindow: Equatable, Hashable, Sendable {
+    public var app: DockApp, id: Int, title: String
+    public init(app: DockApp, id: Int, title: String) { self.app = app; self.id = id; self.title = title }
+    public static func == (one: Self, other: Self) -> Bool { one.id == other.id && one.app == other.app }
+    public func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
 /// One thing in the Dock, from left to right.
 public enum DockEntry: Equatable, Hashable, Sendable {
-    case app(DockApp), folder(String), trash
+    case app(DockApp), folder(String), window(DockWindow), trash
     /// Counted, so that two separators are two different things.
     case separator(Int)
 
     public var isSeparator: Bool { if case .separator = self { true } else { false } }
+    /// What the user can move to another place or drag out of the Dock.
+    public var isMovable: Bool { switch self { case .app, .folder: true; default: false } }
+    public var app: DockApp? { if case .app(let app) = self { app } else { nil } }
 
     /// Finder runs all the time but has no place here. Neither has this Dock itself.
     public static let left = ["com.apple.finder", "app.cove.Dock"]
 
-    /// Apps the user keeps, then other open ones, then folders and the Trash.
-    public static func arrange(kept: [DockApp], open: [DockApp], folders: [String]) -> [DockEntry] {
+    /// Apple's order: apps the user keeps, other open ones, folders, windows and the Trash.
+    /// Only with recent apps switched on do the others get a part of their own.
+    public static func arrange(kept: [DockApp], open: [DockApp], recent: [DockApp] = [], showsRecent: Bool = false, folders: [String], windows: [DockWindow] = []) -> [DockEntry] {
         var seen = Set(left)
-        let kept = kept.filter { seen.insert($0.id).inserted }
+        var entries = kept.filter { seen.insert($0.id).inserted }.map(DockEntry.app)
         let others = open.filter { seen.insert($0.id).inserted }
-        var entries = kept.map(DockEntry.app)
-        if !kept.isEmpty, !others.isEmpty { entries.append(.separator(0)) }
-        entries += others.map(DockEntry.app)
+        let closed = showsRecent ? Array(recent.filter { seen.insert($0.id).inserted }.prefix(max(0, 3 - others.count))) : []
+        if showsRecent, !entries.isEmpty, !(others + closed).isEmpty { entries.append(.separator(0)) }
+        entries += (closed + others).map(DockEntry.app)
         if !entries.isEmpty { entries.append(.separator(1)) }
-        return entries + folders.map(DockEntry.folder) + [.trash]
+        return entries + folders.map(DockEntry.folder) + windows.map(DockEntry.window) + [.trash]
+    }
+
+    /// Where something may go: apps to the apps, folders to the folders. `index` counts the entries without the moved one.
+    public static func allowed(_ index: Int, for entry: DockEntry, in entries: [DockEntry]) -> Int {
+        let middle = entries.firstIndex(of: .separator(1))
+        if case .folder = entry {
+            let first = middle.map { $0 + 1 } ?? 0
+            let last = entries.dropFirst(first).firstIndex { if case .folder = $0 { false } else { true } } ?? entries.count
+            return min(max(index, first), last)
+        }
+        return min(max(index, 0), middle ?? entries.firstIndex { $0.app == nil && !$0.isSeparator } ?? entries.count)
+    }
+
+    /// What the user keeps after something was put down. An app that was only open is kept from then on, as in Apple's Dock.
+    public static func kept(after moved: DockEntry, in entries: [DockEntry], before: [DockApp]) -> [DockApp] {
+        guard let app = moved.app else { return before }
+        let ids = Set(before.map(\.id)).union([app.id])
+        let shown = entries.compactMap(\.app).filter { ids.contains($0.id) }
+        // Apps that are not there right now, for example on a drive that is not connected, stay in the list.
+        return shown + before.filter { app in !shown.contains { $0.id == app.id } }
     }
 }
+
+public enum DockSide: String, CaseIterable, Sendable { case left, bottom, right }
 
 /// What the user set for Apple's Dock. It is only read, never changed.
 public struct AppleDock: Sendable {
     public var apps: [DockApp], folders: [String]
-    public var tile: Double, largest: Double, isGrowing: Bool, isHiding: Bool
+    public var tile: Double, largest: Double, isGrowing: Bool, isHiding: Bool, side: DockSide, showsRecent: Bool, showsDots: Bool, jumps: Bool, minimizesIntoApp: Bool
 
     public init(_ settings: [String: Any]) {
         func tiles(_ key: String) -> [[String: Any]] { (settings[key] as? [[String: Any]] ?? []).compactMap { $0["tile-data"] as? [String: Any] } }
@@ -51,6 +85,11 @@ public struct AppleDock: Sendable {
         // A "large" size below the normal one means that it was never set.
         largest = number("largesize").flatMap { $0 > (number("tilesize") ?? 48) ? min($0, 160) : nil } ?? min(tile * 1.6, 160)
         isHiding = number("autohide") == 1
+        side = DockSide(rawValue: settings["orientation"] as? String ?? "") ?? .bottom
+        showsRecent = number("show-recents") != 0
+        showsDots = number("show-process-indicators") != 0
+        jumps = number("launchanim") != 0
+        minimizesIntoApp = number("minimize-to-application") == 1
     }
 }
 

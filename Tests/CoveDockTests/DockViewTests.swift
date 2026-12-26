@@ -6,11 +6,11 @@ import Testing
 @MainActor struct DockViewTests {
     private let entries: [DockEntry] = ["Music", "Calendar", "Notes", "Mail", "Maps"].map { .app(DockApp(id: "test.\($0)", path: "/System/Applications/\($0).app")) } + [.separator(1), .folder("/Applications"), .trash]
 
-    private func make(grows: Bool = true) -> (DockView, NSWindow) {
-        let frame = NSRect(x: 0, y: 0, width: 1200, height: 300)
+    private func make(grows: Bool = true, side: DockSide = .bottom) -> (DockView, NSWindow) {
+        let frame = side == .bottom ? NSRect(x: 0, y: 0, width: 1200, height: 300) : NSRect(x: 0, y: 0, width: 300, height: 1200)
         let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        let view = DockView(frame: frame, layout: DockLayout(tile: 70, largest: grows ? 112 : 70))
+        let view = DockView(frame: frame, layout: DockLayout(tile: 70, largest: grows ? 112 : 70), side: side)
         window.contentView = view
         view.show(entries)
         view.isShown = true
@@ -51,7 +51,7 @@ import Testing
     @Test func clicksOnlyWhereItWasPressed() {
         let (view, window) = make(grows: false)
         var clicked: [DockEntry] = []
-        view.onClick = { clicked.append($0) }
+        view.onClick = { entry, _, _ in clicked.append(entry) }
         click(view, window, from: point(view, 1), to: point(view, 1))
         #expect(clicked == [entries[1]])
         click(view, window, from: point(view, 1), to: point(view, 3))
@@ -61,6 +61,53 @@ import Testing
         click(view, window, from: point(view, 7), to: point(view, 7))
         #expect(clicked.last == .trash)
         #expect(!view.isBusy)
+    }
+
+    private func drag(_ view: DockView, _ window: NSWindow, _ points: [NSPoint]) {
+        func event(_ type: NSEvent.EventType, _ point: NSPoint) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        view.mouseDown(with: event(.leftMouseDown, points[0]))
+        for point in points.dropFirst() { view.mouseDragged(with: event(.leftMouseDragged, point)); run(view, 0.3) }
+        view.mouseUp(with: event(.leftMouseUp, points.last!))
+        run(view, 1)
+    }
+
+    @Test func iconsAreSortedAndRemovedByDragging() {
+        let (view, window) = make(grows: false)
+        var changes: [([DockEntry], Bool)] = [], clicks = 0
+        view.onChange = { changes.append(($1, $2)) }
+        view.onClick = { _, _, _ in clicks += 1 }
+        drag(view, window, [point(view, 0), point(view, 1), NSPoint(x: point(view, 2).x + 10, y: 60)])
+        #expect(changes.last?.0.prefix(3) == [entries[1], entries[2], entries[0]])
+        #expect(changes.last?.1 == false)
+        // An app never gets behind the dividing line, not even next to the Trash.
+        drag(view, window, [point(view, 0), point(view, 7)])
+        #expect(changes.last?.0.firstIndex(of: entries[1]) == 4)
+        drag(view, window, [point(view, 2), NSPoint(x: point(view, 2).x, y: 270)])
+        #expect(changes.last?.1 == true && view.places.count == entries.count - 1)
+        // The Trash stays where it is.
+        let count = changes.count
+        drag(view, window, [point(view, 6), NSPoint(x: 600, y: 270)])
+        #expect(changes.count == count && clicks == 0 && !view.isBusy)
+    }
+
+    @Test func standsUprightOnBothSides() {
+        for side in [DockSide.left, .right] {
+            let (view, window) = make(side: side)
+            var clicked: [DockEntry] = []
+            view.onClick = { entry, _, _ in clicked.append(entry) }
+            // The first is at the top.
+            func at(_ index: Int, away: CGFloat = 50) -> NSPoint { NSPoint(x: side == .left ? away : 300 - away, y: 600 - view.places[index].middle) }
+            #expect(at(0).y > at(7).y)
+            click(view, window, from: at(0), to: at(0))
+            click(view, window, from: at(7), to: at(7))
+            #expect(clicked == [entries[0], .trash])
+            view.pointer = at(3)
+            run(view, 1)
+            #expect(abs(view.places[3].size - 112) < 0.5)
+            #expect(view.contains(at(3, away: 115)) && !view.contains(at(3, away: 160)))
+        }
     }
 
     @Test func slidesAwayAndTellsWhenItIsGone() {
@@ -79,7 +126,7 @@ import Testing
         run(view, 0.1)
         for count in [1, 0, 5, 3] {
             view.show(Array(entries.prefix(count)))
-            run(view, 0.1)
+            run(view, 1)
             #expect(view.places.count == count)
         }
     }

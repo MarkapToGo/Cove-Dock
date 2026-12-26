@@ -10,6 +10,7 @@
 	<key>CFBundleVersion</key><string>1</string>
 	<key>CFBundleDevelopmentRegion</key><string>en</string>
 	<key>LSMinimumSystemVersion</key><string>26.0</string>
+	<key>NSAppleEventsUsageDescription</key><string>Finder empties the Trash when you choose this in the Dock.</string>
 	<key>LSUIElement</key><true/>
 </dict>
 </plist>

@@ -9,6 +9,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let menu = StatusMenu()
 
     static func main() {
+        let arguments = CommandLine.arguments
+        if arguments.count == 3, arguments[1] == "--guard", let process = pid_t(arguments[2]) { AppleDockKeeper.watch(process) }
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate
@@ -21,12 +23,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.show()
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(build), name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        center.addObserver(self, selector: #selector(build), name: .choicesChanged, object: nil)
+        center.addObserver(self, selector: #selector(apply), name: .choicesChanged, object: nil)
         center.addObserver(self, selector: #selector(refresh), name: .dockChanged, object: nil)
+        center.addObserver(self, selector: #selector(refresh), name: .picturesChanged, object: nil)
+        center.addObserver(self, selector: #selector(asked), name: .appAsks, object: nil)
+        AppleDockKeeper.resume()
         OpenApps.shared.start()
+        Signals.shared.start()
         build()
         // The pointer has to be noticed everywhere, or a hidden Dock would never come out.
-        let kinds: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
+        let kinds: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseUp]
         if let monitor = NSEvent.addGlobalMonitorForEvents(matching: kinds, handler: { [weak self] _ in MainActor.assumeIsolated { self?.pointerMoved() } }) { monitors.append(monitor) }
         if let monitor = NSEvent.addLocalMonitorForEvents(matching: kinds, handler: { [weak self] event in MainActor.assumeIsolated { self?.pointerMoved() }; return event }) { monitors.append(monitor) }
     }
@@ -37,12 +43,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func build() {
-        let screens = Choices.everyScreen ? NSScreen.screens : Array(NSScreen.screens.prefix(1))
         for dock in docks { dock.close() }
         docks = screens.map(DockController.init)
         // Shown for a moment, so that it is clear where it is.
         for dock in docks { dock.peek() }
     }
+
+    /// A quit in the normal way brings Apple's Dock back at once. After anything else, the second process does.
+    func applicationWillTerminate(_ notification: Notification) { AppleDockKeeper.restore() }
+
+    /// Opening it a second time shows the settings, because there is no other window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        SettingsWindow.shared.show()
+        return false
+    }
+
+    @objc private func apply() {
+        if docks.count != screens.count { build() } else { for dock in docks { dock.apply() } }
+    }
+
+    private var screens: [NSScreen] { Choices.isOn(Choices.everyScreenKey) ? NSScreen.screens : Array(NSScreen.screens.prefix(1)) }
+
+    /// An app that asks for attention jumps, so a hidden Dock comes out for that.
+    @objc private func asked() { for dock in docks { dock.peek(.milliseconds(2300)) } }
 
     @objc private func refresh() { for dock in docks { dock.refresh() } }
 }

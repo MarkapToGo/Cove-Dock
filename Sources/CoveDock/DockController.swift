@@ -1,20 +1,17 @@
 import AppKit
 import DockCore
 
-/// The Dock of one screen: a see-through window at the lower edge that lets every click through, except on the Dock itself.
+/// The Dock of one screen: a see-through window at the edge that lets every click through, except on the Dock itself.
 final class DockController {
     private let screen: NSRect
     private let panel: NSPanel
-    private let view: DockView
+    let view: DockView
     private var leaving: Task<Void, Never>?
 
     init(screen: NSScreen) {
         self.screen = screen.frame
-        let layout = Choices.layout
-        let height = min(layout.largest + layout.thickness + 90, screen.frame.height)
-        let frame = NSRect(x: screen.frame.minX, y: screen.frame.minY, width: screen.frame.width, height: height)
-        panel = DockPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        view = DockView(frame: NSRect(origin: .zero, size: frame.size), layout: layout)
+        panel = DockPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        view = DockView(frame: .zero, layout: Choices.layout, side: Choices.side)
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
@@ -23,16 +20,35 @@ final class DockController {
         panel.animationBehavior = .none
         panel.ignoresMouseEvents = true
         panel.acceptsMouseMovedEvents = true
-        // Just above Apple's Dock, which still slides out at the same edge.
+        // Just above Apple's Dock, which slides out at the same edge as long as it is not hidden.
         panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
-        // A Dock that never hides would lie over full-screen apps.
-        panel.collectionBehavior = Choices.hides ? [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary] : [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
         panel.contentView = view
-        panel.setFrame(frame, display: false)
         view.onHidden = { [weak self] in self?.panel.orderOut(nil) }
-        view.refresh()
-        if !Choices.hides { show() }
+        view.onClick = { [weak self] entry, keys, icon in if let self { DockActions.click(entry, keys, icon: panel.convertToScreen(icon), dock: self) } }
+        view.onChange = DockActions.changed
+        view.onDrop = DockActions.dropped
+        apply()
     }
+
+    /// Follows the settings, without a new window.
+    func apply() {
+        let layout = Choices.layout, side = Choices.side, hides = Choices.isOn(Choices.hidesKey)
+        // Room for grown icons, jumping ones, and the names above them.
+        let depth = layout.largest + layout.thickness + 90
+        let frame = switch side {
+        case .bottom: NSRect(x: screen.minX, y: screen.minY, width: screen.width, height: min(depth, screen.height))
+        case .left: NSRect(x: screen.minX, y: screen.minY, width: depth + 260, height: screen.height)
+        case .right: NSRect(x: screen.maxX - depth - 260, y: screen.minY, width: depth + 260, height: screen.height)
+        }
+        if panel.frame != frame { panel.setFrame(frame, display: false) }
+        view.apply(layout, side: side)
+        // A Dock that never hides would lie over full-screen apps.
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, hides ? .fullScreenAuxiliary : .fullScreenNone]
+        view.refresh()
+        if !hides { show() } else if view.isShown { leave(after: .seconds(1)) }
+    }
+
+    func refresh() { view.refresh() }
 
     func close() {
         leaving?.cancel()
@@ -40,17 +56,17 @@ final class DockController {
         panel.close()
     }
 
-    func refresh() { view.refresh() }
-
-    func peek() {
+    /// Shown for a moment, so that it is clear where it is.
+    func peek(_ time: Duration = .seconds(3)) {
         show()
-        if Choices.hides { leave(after: .seconds(3)) }
+        if Choices.isOn(Choices.hidesKey) { leave(after: time) }
     }
 
     private func show() {
         leaving?.cancel()
         leaving = nil
         guard !view.isShown || !panel.isVisible else { return }
+        Windows.shared.update()
         view.refresh()
         panel.orderFrontRegardless()
         view.isShown = true
@@ -69,12 +85,20 @@ final class DockController {
     }
 
     func pointerMoved(to point: NSPoint) {
-        let here = NSPoint(x: point.x - screen.minX, y: point.y - screen.minY)
-        // The lowest line belongs to Apple's Dock, so this one already comes out a little above it.
-        let isAtEdge = NSMouseInRect(point, screen, false) && here.y < 5 && abs(here.x - screen.width / 2) < view.restingLength / 2
-        let isInside = panel.isVisible && view.isShown && view.contains(here)
-        if isInside || isAtEdge { show() } else if Choices.hides, view.isShown { leave(after: .milliseconds(250)) }
-        if panel.ignoresMouseEvents == isInside { panel.ignoresMouseEvents = !isInside }
+        let here = NSPoint(x: point.x - panel.frame.minX, y: point.y - panel.frame.minY)
+        // As long as Apple's Dock also comes out at this edge, this one already does a little before it.
+        let edge: CGFloat = AppleDockKeeper.isHidden ? 2 : 5
+        let (away, along) = switch view.side {
+        case .bottom: (point.y - screen.minY, point.x - screen.midX)
+        case .left: (point.x - screen.minX, point.y - screen.midY)
+        case .right: (screen.maxX - point.x, point.y - screen.midY)
+        }
+        let isAtEdge = NSMouseInRect(point, screen.insetBy(dx: -1, dy: -1), false) && away < edge && abs(along) < view.restingLength / 2
+        let isInside = panel.isVisible && view.isShown && NSMouseInRect(point, screen, false) && view.contains(here)
+        if isInside || isAtEdge { show() } else if Choices.isOn(Choices.hidesKey), view.isShown { leave(after: .milliseconds(250)) }
+        // While something is carried out of the Dock, the window has to go on noticing it.
+        let takes = isInside || view.isBusy
+        if panel.ignoresMouseEvents == takes { panel.ignoresMouseEvents = !takes }
         view.pointer = isInside ? here : nil
     }
 }

@@ -1,0 +1,112 @@
+import AppKit
+import DockCore
+
+/// What happens after something was clicked, moved or dropped in the Dock.
+enum DockActions {
+    static func click(_ entry: DockEntry, _ keys: NSEvent.ModifierFlags, icon: NSRect, dock: DockController) {
+        // Command shows where something is, as in Apple's Dock.
+        if keys.contains(.command), !keys.contains(.option) { return reveal(entry) }
+        if case .folder(let path) = entry { return FolderPanel.shared.toggle(path, icon: icon, dock: dock) }
+        let front = NSWorkspace.shared.frontmostApplication
+        OpenApps.shared.click(entry)
+        guard case .app(let app) = entry, keys.contains(.option) else { return }
+        // Option hides the app that was in front, together with Command all others.
+        if keys.contains(.command) { hideOthers(app) } else if front?.bundleIdentifier != app.id { front?.hide() }
+    }
+
+    static func hideOthers(_ app: DockApp) {
+        for other in NSWorkspace.shared.runningApplications where other.activationPolicy == .regular && other.bundleIdentifier != app.id { other.hide() }
+    }
+
+    static func reveal(_ entry: DockEntry) {
+        switch entry {
+        case .app(let app): OpenApps.shared.show(URL(filePath: app.path).deletingLastPathComponent())
+        case .folder(let path): OpenApps.shared.show(URL(filePath: path).deletingLastPathComponent())
+        case .window(let window): OpenApps.shared.show(URL(filePath: window.app.path).deletingLastPathComponent())
+        case .trash, .separator: OpenApps.shared.click(entry)
+        }
+    }
+
+    static func changed(_ moved: DockEntry, _ entries: [DockEntry], _ isRemoved: Bool) {
+        switch moved {
+        case .app(let app):
+            Choices.kept = isRemoved ? Choices.kept.filter { $0.id != app.id } : DockEntry.kept(after: moved, in: entries, before: Choices.kept)
+            if isRemoved { Choices.recent.removeAll { $0.id == app.id } }
+        case .folder(let path):
+            Choices.folders = isRemoved ? Choices.folders.filter { $0 != path } : entries.compactMap { if case .folder(let path) = $0 { path } else { nil } }
+        case .window, .trash, .separator: break
+        }
+        NotificationCenter.default.post(name: .dockChanged, object: nil)
+    }
+
+    // MARK: Files
+
+    static func dropped(_ files: [URL], _ entry: DockEntry, _ operation: NSDragOperation) {
+        switch entry {
+        case .app(let app): OpenApps.shared.open(files, with: app)
+        case .folder(let path): put(files, into: URL(filePath: path, directoryHint: .isDirectory), copy: operation == .copy)
+        case .trash: trash(files)
+        case .window, .separator: break
+        }
+    }
+
+    private static func put(_ files: [URL], into folder: URL, copy: Bool) {
+        Task {
+            var failed: [String] = []
+            for file in files {
+                do { try await move(file, folder, copy, false) } catch FileMover.Problem.exists {
+                    let question = alert(String(format: text("“%@” already exists in “%@”."), file.lastPathComponent, FileManager.default.displayName(atPath: folder.path)), text("Nothing is replaced. You can keep both."), [text("Keep Both"), text("Skip")])
+                    guard question == .alertFirstButtonReturn else { continue }
+                    do { try await move(file, folder, copy, true) } catch { failed.append(file.lastPathComponent) }
+                } catch { failed.append(file.lastPathComponent) }
+            }
+            if !failed.isEmpty { alert(text("Some files could not be moved."), failed.joined(separator: "\n"), [text("OK")]) }
+        }
+    }
+
+    @concurrent private static func move(_ file: URL, _ folder: URL, _ copy: Bool, _ newName: Bool) async throws { try FileMover.put(file, into: folder, copy: copy, newName: newName) }
+
+    /// Files go to the Trash, where Put Back works. Disks are ejected.
+    private static func trash(_ files: [URL]) {
+        let disks = files.filter { (try? $0.resourceValues(forKeys: [.isVolumeKey]))?.isVolume == true }
+        var failed: [String] = []
+        for disk in disks { do { try NSWorkspace.shared.unmountAndEjectDevice(at: disk) } catch { failed.append(disk.lastPathComponent) } }
+        let others = files.filter { !disks.contains($0) }
+        if !others.isEmpty {
+            NSWorkspace.shared.recycle(others) { _, problem in
+                Task { @MainActor in
+                    if let problem { alert(text("Some files could not be moved to the Trash."), problem.localizedDescription, [text("OK")]) }
+                    NotificationCenter.default.post(name: .dockChanged, object: nil)
+                }
+            }
+        }
+        if !failed.isEmpty { alert(text("Some disks could not be ejected."), failed.joined(separator: "\n"), [text("OK")]) }
+    }
+
+    /// Finder does the emptying, after a question. macOS asks once whether this Dock may tell Finder to do so.
+    static func emptyTrash() {
+        guard alert(text("Empty the Trash?"), text("Everything in it is deleted for good. This cannot be undone."), [text("Cancel"), text("Empty Trash")], warning: true) == .alertSecondButtonReturn else { return }
+        Task {
+            let problem = await tellFinderToEmpty()
+            if let problem { alert(text("The Trash could not be emptied."), problem, [text("OK")]) }
+            NotificationCenter.default.post(name: .dockChanged, object: nil)
+        }
+    }
+
+    @concurrent private static func tellFinderToEmpty() async -> String? {
+        var problem: NSDictionary?
+        NSAppleScript(source: "tell application id \"com.apple.finder\" to empty trash")?.executeAndReturnError(&problem)
+        return problem?[NSAppleScript.errorMessage] as? String
+    }
+
+    @discardableResult
+    static func alert(_ title: String, _ message: String, _ buttons: [String], warning: Bool = false) -> NSApplication.ModalResponse {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        if warning { alert.alertStyle = .critical }
+        for button in buttons { alert.addButton(withTitle: button) }
+        NSApp.activate()
+        return alert.runModal()
+    }
+}

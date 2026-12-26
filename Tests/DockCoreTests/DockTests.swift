@@ -41,12 +41,40 @@ struct EntryTests {
 
     @Test func finderIsGoneAndNothingShowsTwice() {
         let entries = DockEntry.arrange(kept: [app("cove"), app("music")], open: [app("com.apple.finder"), app("music"), app("terminal"), app("app.cove.Dock")], folders: ["/d"])
-        #expect(entries == [.app(app("cove")), .app(app("music")), .separator(0), .app(app("terminal")), .separator(1), .folder("/d"), .trash])
+        #expect(entries == [.app(app("cove")), .app(app("music")), .app(app("terminal")), .separator(1), .folder("/d"), .trash])
     }
 
     @Test func noSeparatorWithoutNeed() {
         #expect(DockEntry.arrange(kept: [app("a")], open: [app("a")], folders: []) == [.app(app("a")), .separator(1), .trash])
         #expect(DockEntry.arrange(kept: [], open: [], folders: []) == [.trash])
+    }
+
+    @Test func recentAppsGetAPartOfTheirOwn() {
+        let entries = DockEntry.arrange(kept: [app("a")], open: [app("b")], recent: [app("a"), app("c"), app("d"), app("e")], showsRecent: true, folders: [])
+        #expect(entries == [.app(app("a")), .separator(0), .app(app("c")), .app(app("d")), .app(app("b")), .separator(1), .trash])
+    }
+
+    @Test func everythingStaysInItsPart() {
+        let entries: [DockEntry] = [.app(app("a")), .app(app("b")), .separator(1), .folder("/x"), .trash]
+        #expect(DockEntry.allowed(4, for: .app(app("c")), in: entries) == 2)
+        #expect(DockEntry.allowed(0, for: .folder("/y"), in: entries) == 3)
+        #expect(DockEntry.allowed(9, for: .folder("/y"), in: entries) == 4)
+        #expect(DockEntry.allowed(1, for: .app(app("c")), in: entries) == 1)
+        #expect(DockEntry.allowed(3, for: .app(app("c")), in: [.trash]) == 0)
+    }
+
+    @Test func movedAppsAreKept() {
+        let before = [app("a"), app("away"), app("b")]
+        let after = DockEntry.kept(after: .app(app("c")), in: [.app(app("b")), .app(app("c")), .app(app("a")), .app(app("open")), .trash], before: before)
+        #expect(after == [app("b"), app("c"), app("a"), app("away")])
+        #expect(DockEntry.kept(after: .folder("/x"), in: [], before: before) == before)
+    }
+
+    @Test func aLongDockGetsSmaller() {
+        let slots = [DockLayout.Slot](repeating: .icon, count: 40), layout = DockLayout(tile: 70, largest: 112)
+        let small = layout.fitting(slots, in: 1000)
+        #expect(small.length(of: slots) <= 1000 && small.tile > 16 && small.largest == 112)
+        #expect(layout.fitting([.icon], in: 1000) == layout)
     }
 
     @Test func readsApplesSettings() {

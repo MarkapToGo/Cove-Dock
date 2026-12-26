@@ -16,8 +16,15 @@ final class OpenApps: NSObject {
         watch = NSWorkspace.shared.observe(\.runningApplications, options: [.initial]) { _, _ in
             Task { @MainActor in OpenApps.shared.update() }
         }
-        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(update), name: NSWorkspace.didLaunchApplicationNotification, object: nil)
+        let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(self, selector: #selector(update), name: NSWorkspace.didLaunchApplicationNotification, object: nil)
+        center.addObserver(self, selector: #selector(ended(_:)), name: NSWorkspace.didTerminateApplicationNotification, object: nil)
         update()
+    }
+
+    @objc private func ended(_ note: Notification) {
+        guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+        Windows.shared.forget(app.processIdentifier)
     }
 
     @objc private func update() {
@@ -29,13 +36,20 @@ final class OpenApps: NSObject {
         let ready = Set(apps.filter(\.isFinishedLaunching).compactMap(\.bundleIdentifier))
         let still = starting.subtracting(ready)
         guard now != open || still != starting else { return }
+        // The newest come first among the recent ones.
+        for app in now where !open.contains(app) && !DockEntry.left.contains(app.id) { Choices.recent = [app] + Choices.recent.filter { $0.id != app.id } }
         open = now
         starting = still
+        Windows.shared.update()
         NotificationCenter.default.post(name: .dockChanged, object: nil)
     }
 
     var entries: [DockEntry] {
-        DockEntry.arrange(kept: Choices.kept.filter { FileManager.default.fileExists(atPath: $0.path) }, open: open, folders: Choices.folders)
+        let isThere: (DockApp) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }
+        return DockEntry.arrange(
+            kept: Choices.kept.filter(isThere), open: open, recent: Choices.isOn(Choices.recentKey) ? Choices.recent.filter(isThere) : [], showsRecent: Choices.isOn(Choices.recentKey),
+            folders: Choices.folders, windows: Choices.isOn(Choices.intoAppKey) ? [] : Windows.shared.shrunk
+        )
     }
 
     func isOpen(_ entry: DockEntry) -> Bool { if case .app(let app) = entry { open.contains { $0.id == app.id } } else { false } }
@@ -54,6 +68,7 @@ final class OpenApps: NSObject {
                 Task { @MainActor in OpenApps.shared.started(app) }
             }
         case .folder(let path): show(URL(filePath: path, directoryHint: .isDirectory))
+        case .window(let window): Windows.shared.open(window)
         case .trash: show(URL.homeDirectory.appending(path: ".Trash", directoryHint: .isDirectory))
         case .separator: break
         }
@@ -82,6 +97,7 @@ final class OpenApps: NSObject {
         switch entry {
         case .app(let app): running(app)?.localizedName ?? displayName(app.path)
         case .folder(let path): displayName(path)
+        case .window(let window): window.title.isEmpty ? displayName(window.app.path) : window.title
         case .trash: text("Trash")
         case .separator: ""
         }
@@ -97,6 +113,7 @@ final class OpenApps: NSObject {
         switch entry {
         case .app(let app): return icon(app.path)
         case .folder(let path): return icon(path)
+        case .window(let window): return icon(window.app.path)
         case .trash:
             let isFull = UserDefaults(suiteName: "com.apple.dock")?.bool(forKey: "trash-full") == true
             return NSImage(named: isFull ? NSImage.trashFullName : NSImage.trashEmptyName)

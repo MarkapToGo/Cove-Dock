@@ -1,0 +1,75 @@
+import AppKit
+
+/// Hides Apple's Dock and brings it back exactly as it was. macOS always keeps its Dock running, because it also
+/// draws Mission Control. So it is told to hide and to wait for hours before it comes out.
+///
+/// A second small process watches this one. If this Dock quits, crashes or is forced to quit, Apple's comes back.
+enum AppleDockKeeper {
+    private static let domain = "com.apple.dock" as CFString, before = "AppleDockBefore"
+    private static let keys = ["autohide", "autohide-delay"]
+    private static var guardian: Process?
+
+    static var isHidden: Bool { UserDefaults.standard.dictionary(forKey: before) != nil }
+    static var wasHiding: Bool { (UserDefaults.standard.dictionary(forKey: before)?["autohide"] as? NSNumber)?.boolValue ?? false }
+
+    static func hide() {
+        if !isHidden {
+            // Written down before anything changes, so that it can always be undone.
+            var values: [String: Any] = [:]
+            for key in keys { values[key] = CFPreferencesCopyAppValue(key as CFString, domain) }
+            UserDefaults.standard.set(values, forKey: before)
+            UserDefaults.standard.synchronize()
+        }
+        guard startGuardian() else { return restore() }
+        set("autohide", kCFBooleanTrue)
+        set("autohide-delay", 100_000 as CFNumber)
+        restartDock()
+    }
+
+    static func restore() {
+        guard let values = UserDefaults.standard.dictionary(forKey: before) else { return }
+        for key in keys { set(key, values[key] as CFPropertyList?) }
+        UserDefaults.standard.removeObject(forKey: before)
+        UserDefaults.standard.synchronize()
+        restartDock()
+    }
+
+    /// After a start: if Apple's Dock is still hidden from last time, only the watching begins again.
+    static func resume() { if isHidden, !startGuardian() { restore() } }
+
+    private static func set(_ key: String, _ value: CFPropertyList?) {
+        CFPreferencesSetAppValue(key as CFString, value, domain)
+        CFPreferencesAppSynchronize(domain)
+    }
+
+    /// macOS starts it again by itself, with the new settings.
+    static func restartDock() { for dock in NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock") { kill(dock.processIdentifier, SIGTERM) } }
+
+    private static func startGuardian() -> Bool {
+        if guardian?.isRunning == true { return true }
+        let process = Process()
+        process.executableURL = Bundle.main.executableURL
+        process.arguments = ["--guard", "\(ProcessInfo.processInfo.processIdentifier)"]
+        guard (try? process.run()) != nil else { return false }
+        guardian = process
+        return true
+    }
+
+    /// Runs in the second process. It ends when the Dock it watches is gone.
+    static func watch(_ process: pid_t) -> Never {
+        signal(SIGINT, SIG_IGN)
+        signal(SIGHUP, SIG_IGN)
+        while kill(process, 0) == 0 { usleep(300_000) }
+        // A new copy, for example after an update, takes over the hidden Dock.
+        sleep(2)
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").filter { $0.processIdentifier != getpid() && $0.processIdentifier != process }
+        if others.isEmpty { restore() }
+        exit(0)
+    }
+
+    /// How windows shrink. Apple's Dock draws this, also while it is hidden.
+    static var effect: String {
+        get { CFPreferencesCopyAppValue("mineffect" as CFString, domain) as? String ?? "genie" }
+        set { set("mineffect", newValue as CFString); restartDock() }
+    }
+}

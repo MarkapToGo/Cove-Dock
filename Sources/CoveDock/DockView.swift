@@ -2,19 +2,32 @@ import AppKit
 import DockCore
 import QuartzCore
 
-/// Draws one Dock. It only works while something moves; at rest it does nothing at all.
+/// Draws one Dock and takes its clicks. It only works while something moves; at rest it does nothing at all.
+///
+/// Places are counted along the Dock, from its middle, and away from the edge of the screen. So the same code
+/// draws it at the bottom, on the left and on the right.
 final class DockView: NSView {
-    private final class Tile {
-        let entry: DockEntry
-        let icon = CALayer(), dot = CALayer()
-        var isStarting = false, jump: CFTimeInterval?, lastTurn: Double?
+    final class Tile {
+        var entry: DockEntry
+        let icon = CALayer(), dot = CALayer(), badge = CALayer(), number = CATextLayer(), corner = CALayer()
+        var isStarting = false, isAsking = false, jump: CFTimeInterval?, lastTurn: Double?
+        /// 0 to 1 while it appears or leaves, and how far it still is from its new place.
+        var presence: CGFloat = 1, isLeaving = false, offset: CGFloat = 0
         init(_ entry: DockEntry) { self.entry = entry }
+        var layers: [CALayer] { [icon, dot, badge] }
     }
 
-    private let layout: DockLayout
-    private let glass = NSGlassEffectView(), label = NSGlassEffectView(), labelText = NSTextField(labelWithString: "")
-    private let icons = NSView()
-    private var tiles: [Tile] = []
+    private enum Grip {
+        case press(Tile, NSPoint)
+        /// Where the icon was taken hold of, seen from its middle.
+        case move(Tile, isOut: Bool)
+        case resize(from: NSPoint, tile: CGFloat)
+    }
+
+    private(set) var side: DockSide
+    private var chosen: DockLayout, layout: DockLayout
+    private let glass = NSGlassEffectView(), label = DockLabel(), icons = NSView()
+    private(set) var tiles: [Tile] = []
     private(set) var places: [DockLayout.Place] = []
     private var link: CADisplayLink?
     private var last: CFTimeInterval = 0
@@ -22,33 +35,32 @@ final class DockView: NSView {
     private var out: CGFloat = 0, strength: CGFloat = 0
     /// Kept while the icons shrink again after the pointer has left.
     private var lastPointer: CGFloat = 0
-    private var pressed: Int?, dropping: Int?, menuTile: Int?
+    private var grip: Grip?, holding: Task<Void, Never>?
+    private var dropTile: Tile?, guest: Tile?, menuTile: Tile?
+    private var waiting: [DockEntry]?
 
     var onHidden: () -> Void = {}
-    var onClick: (DockEntry) -> Void = { OpenApps.shared.click($0) }
+    var onClick: (DockEntry, NSEvent.ModifierFlags, NSRect) -> Void = { _, _, _ in }
+    var onChange: (_ moved: DockEntry, _ entries: [DockEntry], _ isRemoved: Bool) -> Void = { _, _, _ in }
+    var onDrop: ([URL], DockEntry, NSDragOperation) -> Void = { _, _, _ in }
     var isShown = false { didSet { if isShown != oldValue { move() } } }
-    var pointer: NSPoint? { didSet { if pointer != oldValue { if let pointer { lastPointer = pointer.x - bounds.midX }; move() } } }
-    var isBusy: Bool { menuTile != nil || pressed != nil || dropping != nil }
+    /// An open folder keeps its Dock on screen.
+    var isHeld = false
+    var pointer: NSPoint? { didSet { if pointer != oldValue { if let pointer { lastPointer = along(pointer) }; move() } } }
+    var isBusy: Bool { menuTile != nil || grip != nil || dropTile != nil || guest != nil || isHeld }
 
     /// The Dock floats a little above the edge, as Apple's does.
-    private let margin: CGFloat = 6
+    let margin: CGFloat = 6
 
-    init(frame: NSRect, layout: DockLayout) {
+    init(frame: NSRect, layout: DockLayout, side: DockSide = .bottom) {
         self.layout = layout
+        self.side = side
+        chosen = layout
         super.init(frame: frame)
         wantsLayer = true
-        glass.cornerRadius = layout.radius
-        labelText.font = .systemFont(ofSize: 13)
-        labelText.alignment = .center
-        let middle = NSView()
-        labelText.translatesAutoresizingMaskIntoConstraints = false
-        middle.addSubview(labelText)
-        NSLayoutConstraint.activate([labelText.centerXAnchor.constraint(equalTo: middle.centerXAnchor), labelText.centerYAnchor.constraint(equalTo: middle.centerYAnchor)])
-        label.contentView = middle
-        label.isHidden = true
         icons.wantsLayer = true
-        icons.frame = bounds
         for view in [glass, icons, label] { addSubview(view) }
+        label.isHidden = true
         registerForDraggedTypes([.fileURL])
         setAccessibilityElement(true)
         setAccessibilityRole(.toolbar)
@@ -57,56 +69,126 @@ final class DockView: NSView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    func apply(_ layout: DockLayout, side: DockSide) {
+        guard layout != chosen || side != self.side else { return }
+        self.side = side
+        chosen = layout
+        fit()
+        for tile in tiles { dress(tile) }
+        move()
+    }
+
+    // MARK: Along the Dock and away from the edge
+
+    private var length: CGFloat { side == .bottom ? bounds.width : bounds.height }
+    private func along(_ point: NSPoint) -> CGFloat { side == .bottom ? point.x - bounds.midX : bounds.midY - point.y }
+    private func away(_ point: NSPoint) -> CGFloat { switch side { case .bottom: point.y; case .left: point.x; case .right: bounds.width - point.x } }
+
+    private func rect(middle: CGFloat, away: CGFloat, length: CGFloat, height: CGFloat) -> NSRect {
+        switch side {
+        case .bottom: NSRect(x: bounds.midX + middle - length / 2, y: away, width: length, height: height)
+        case .left: NSRect(x: away, y: bounds.midY - middle - length / 2, width: height, height: length)
+        case .right: NSRect(x: bounds.width - away - height, y: bounds.midY - middle - length / 2, width: height, height: length)
+        }
+    }
+
     private var slots: [DockLayout.Slot] { tiles.map { $0.entry.isSeparator ? .separator : .icon } }
-    var restingLength: CGFloat { layout.resting(slots).reduce(0) { $0 + $1.length } + 2 * layout.padding }
+    private var presence: [CGFloat] { tiles.map(\.presence) }
+    var restingLength: CGFloat { layout.length(of: slots) }
+
+    private func fit() { layout = chosen.fitting(tiles.filter { !$0.isLeaving }.map { $0.entry.isSeparator ? .separator : .icon }, in: length - 24) }
 
     // MARK: Contents
 
     func refresh() { show(OpenApps.shared.entries) }
 
     func show(_ entries: [DockEntry]) {
-        let apps = OpenApps.shared
-        if entries != tiles.map(\.entry) {
-            let old = Dictionary(tiles.map { ($0.entry, $0) }) { first, _ in first }
-            let new = entries.map { old[$0] ?? make($0) }
-            let stay = Set(entries)
-            for tile in tiles where !stay.contains(tile.entry) { for layer in [tile.icon, tile.dot] { layer.removeFromSuperlayer() } }
+        // Nothing changes places under the hand of the user.
+        if case .move = grip { waiting = entries; return }
+        if guest != nil { waiting = entries; return }
+        let isFirst = tiles.isEmpty
+        if entries != tiles.filter({ !$0.isLeaving }).map(\.entry) {
+            let old = tiles, before = restingMiddles()
+            var known = Dictionary(old.map { ($0.entry, $0) }) { first, _ in first }
+            var new = entries.map { entry in
+                let tile = known.removeValue(forKey: entry) ?? make(entry, presence: isFirst ? 1 : 0)
+                tile.entry = entry
+                tile.isLeaving = false
+                return tile
+            }
+            // Those that go shrink where they were.
+            for (index, tile) in old.enumerated() where known[tile.entry] === tile { tile.isLeaving = true; new.insert(tile, at: min(index, new.count)) }
             tiles = new
-            pressed = nil
-            dropping = nil
+            fit()
+            slide(from: before)
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for tile in tiles {
-            tile.dot.isHidden = !apps.isOpen(tile.entry)
-            if tile.entry == .trash { tile.icon.contents = apps.icon(of: .trash)?.layerContents(forContentsScale: 2) }
-            if case .app(let app) = tile.entry {
-                tile.isStarting = apps.starting.contains(app.id)
-                if tile.isStarting, tile.jump == nil { tile.jump = CACurrentMediaTime() }
-            }
-        }
+        for tile in tiles { dress(tile) }
         CATransaction.commit()
         move()
     }
 
-    private func make(_ entry: DockEntry) -> Tile {
+    /// What can change while the icon stays: dot, number, jumping, picture.
+    private func dress(_ tile: Tile) {
+        let apps = OpenApps.shared
+        tile.dot.isHidden = !Choices.isOn(Choices.dotsKey) || !apps.isOpen(tile.entry)
+        switch tile.entry {
+        case .trash: tile.icon.contents = apps.icon(of: .trash)?.layerContents(forContentsScale: 2)
+        case .window(let window):
+            if let picture = Windows.shared.pictures[window.id] {
+                tile.icon.contents = picture.layerContents(forContentsScale: 1)
+                tile.corner.contents = apps.icon(of: .app(window.app))?.layerContents(forContentsScale: 2)
+                tile.corner.isHidden = false
+            }
+        case .app(let app):
+            let isStarting = apps.starting.contains(app.id), isAsking = Signals.shared.asking.contains(app.id)
+            if isStarting || isAsking && !tile.isAsking, tile.jump == nil, Choices.isOn(Choices.jumpsKey) || isAsking { tile.jump = CACurrentMediaTime(); tile.lastTurn = isStarting ? nil : 3 }
+            tile.isStarting = isStarting
+            tile.isAsking = isAsking
+            let number = Signals.shared.badges[app.id]
+            tile.badge.isHidden = number == nil
+            tile.number.string = number ?? ""
+        case .folder, .separator: break
+        }
+    }
+
+    private func make(_ entry: DockEntry, presence: CGFloat) -> Tile {
         let tile = Tile(entry)
-        tile.dot.actions = ["hidden": NSNull()]
+        tile.presence = presence
         if entry.isSeparator {
             tile.icon.backgroundColor = NSColor(white: 1, alpha: 0.28).cgColor
         } else {
-            let image = OpenApps.shared.icon(of: entry)
             // Large enough for the grown icon, so that it stays sharp.
-            image?.size = NSSize(width: layout.largest, height: layout.largest)
+            let image = OpenApps.shared.icon(of: entry)?.copy() as? NSImage
+            image?.size = NSSize(width: max(chosen.largest, 64), height: max(chosen.largest, 64))
             tile.icon.contents = image?.layerContents(forContentsScale: 2)
             tile.icon.contentsGravity = .resizeAspect
             tile.icon.minificationFilter = .trilinear
         }
         tile.dot.backgroundColor = NSColor(white: 1, alpha: 0.85).cgColor
-        tile.dot.cornerRadius = 2
-        icons.layer?.addSublayer(tile.icon)
-        icons.layer?.addSublayer(tile.dot)
+        tile.badge.backgroundColor = NSColor.systemRed.cgColor
+        tile.badge.isHidden = true
+        tile.number.foregroundColor = .white
+        tile.number.alignmentMode = .center
+        tile.number.contentsScale = 2
+        tile.number.font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        tile.badge.addSublayer(tile.number)
+        tile.corner.contentsGravity = .resizeAspect
+        tile.corner.isHidden = true
+        tile.icon.addSublayer(tile.corner)
+        for layer in tile.layers { icons.layer?.addSublayer(layer) }
         return tile
+    }
+
+    private func restingMiddles() -> [ObjectIdentifier: CGFloat] {
+        Dictionary(uniqueKeysWithValues: zip(tiles, layout.resting(slots, presence: presence)).map { (ObjectIdentifier($0), $1.middle) })
+    }
+
+    /// Everything glides from its old place to its new one.
+    private func slide(from before: [ObjectIdentifier: CGFloat]) {
+        let now = restingMiddles()
+        for tile in tiles { if let old = before[ObjectIdentifier(tile)], let new = now[ObjectIdentifier(tile)], tile.presence > 0.5 { tile.offset += old - new } }
     }
 
     // MARK: Movement
@@ -119,7 +201,7 @@ final class DockView: NSView {
         self.link = link
     }
 
-    func stop() { link?.invalidate(); link = nil }
+    func stop() { link?.invalidate(); link = nil; holding?.cancel() }
 
     @objc private func step(_ link: CADisplayLink) {
         let now = CACurrentMediaTime()
@@ -129,33 +211,49 @@ final class DockView: NSView {
 
     func advance(by time: Double, at now: CFTimeInterval) {
         let isCalm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        func approach(_ value: inout CGFloat, _ goal: CGFloat, _ speed: Double) {
+        var isMoving = false
+        func approach(_ value: inout CGFloat, _ goal: CGFloat, _ speed: Double, _ enough: CGFloat = 0.002) {
             value += (goal - value) * (isCalm ? 1 : 1 - exp(-time * speed))
-            if abs(goal - value) < 0.002 { value = goal }
+            if abs(goal - value) < enough { value = goal } else { isMoving = true }
         }
-        let grown: CGFloat = pointer != nil || menuTile != nil ? 1 : 0
+        var isDragging = guest != nil
+        var gone: Tile?
+        if case .move(let tile, let isOut) = grip { isDragging = true; if isOut { gone = tile } }
         approach(&out, isShown ? 1 : 0, 16)
-        approach(&strength, grown, 18)
-        let isJumping = draw(now, isCalm)
-        if out == (isShown ? 1 : 0), strength == grown, !isJumping {
-            stop()
+        approach(&strength, (pointer != nil || menuTile != nil) && !isDragging ? 1 : 0, 18)
+        for tile in tiles {
+            approach(&tile.presence, tile.isLeaving || tile === gone ? 0 : 1, 16)
+            approach(&tile.offset, 0, 16, 0.2)
+        }
+        let left = tiles.filter { $0.isLeaving && $0.presence == 0 }
+        if !left.isEmpty {
+            for tile in left { for layer in tile.layers { layer.removeFromSuperlayer() } }
+            tiles.removeAll { tile in left.contains { $0 === tile } }
+        }
+        if draw(now, isCalm) { isMoving = true }
+        if !isMoving {
+            link?.invalidate()
+            link = nil
             if !isShown { onHidden() }
         }
     }
 
     /// True while an icon still jumps.
     private func draw(_ now: CFTimeInterval, _ isCalm: Bool) -> Bool {
-        places = layout.places(slots, pointer: lastPointer, strength: strength)
+        places = layout.places(slots, presence: presence, pointer: lastPointer, strength: strength)
         guard let first = places.first, let end = places.last else { return false }
         let bottom = margin - (1 - out) * (layout.thickness + margin + 4)
         var isJumping = false
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        glass.frame = NSRect(x: bounds.midX + first.start - layout.padding, y: bottom, width: end.end - first.start + 2 * layout.padding, height: layout.thickness)
-        for (index, (tile, place)) in zip(tiles, places).enumerated() {
-            let middle = bounds.midX + place.middle
+        icons.frame = bounds
+        glass.cornerRadius = layout.radius
+        glass.frame = rect(middle: (first.start + end.end) / 2, away: bottom, length: end.end - first.start + 2 * layout.padding, height: layout.thickness)
+        for (tile, place) in zip(tiles, places) {
+            let middle = place.middle + tile.offset
             if tile.entry.isSeparator {
-                tile.icon.frame = NSRect(x: middle - 0.5, y: bottom + layout.padding + layout.tile * 0.1, width: 1, height: layout.tile * 0.8)
+                tile.icon.frame = rect(middle: middle, away: bottom + layout.padding + layout.tile * 0.1, length: 1, height: layout.tile * 0.8)
+                tile.icon.opacity = Float(tile.presence)
                 continue
             }
             var lift: CGFloat = 0
@@ -171,98 +269,289 @@ final class DockView: NSView {
                     isJumping = true
                 }
             }
-            tile.icon.frame = NSRect(x: middle - place.size / 2, y: bottom + layout.padding + lift, width: place.size, height: place.size)
-            // Darker while pressed or while files are held over it.
-            let isDark = index == pressed || index == dropping || index == menuTile
-            tile.icon.opacity = isDark ? 0.6 : 1
-            tile.dot.frame = NSRect(x: middle - 2, y: bottom + (layout.padding - 4) / 2, width: 4, height: 4)
+            var frame = rect(middle: middle, away: bottom + layout.padding + lift, length: place.size, height: place.size)
+            if case .move(let moved, _) = grip, moved === tile, let point = window?.mouseLocationOutsideOfEventStream ?? pointer {
+                // It hangs on the pointer, in its normal size.
+                frame = NSRect(x: point.x - layout.tile / 2, y: point.y - layout.tile / 2, width: layout.tile, height: layout.tile)
+            }
+            tile.icon.frame = frame
+            let isDark = tile === dropTile || tile === menuTile || { if case .press(let pressed, _) = grip { pressed === tile } else { false } }()
+            tile.icon.opacity = tile === guest ? 0.4 : isDark ? 0.6 : 1
+            tile.icon.zPosition = { if case .move(let moved, _) = grip { moved === tile } else { false } }() ? 5 : 0
+            tile.corner.frame = NSRect(x: frame.width * 0.62, y: 0, width: frame.width * 0.38, height: frame.width * 0.38)
+            let dot = max(3, (layout.tile * 0.06).rounded())
+            tile.dot.frame = rect(middle: middle, away: bottom + (layout.padding - dot) / 2, length: dot, height: dot)
+            tile.dot.cornerRadius = dot / 2
+            if !tile.badge.isHidden { placeBadge(tile, on: frame) }
         }
         CATransaction.commit()
         placeLabel(bottom)
         return isJumping
     }
 
+    private func placeBadge(_ tile: Tile, on icon: NSRect) {
+        let height = (icon.width * 0.36).rounded(), size = height * 0.7
+        let count = CGFloat((tile.number.string as? String ?? "").count)
+        let width = max(height, count * size * 0.62 + height * 0.55)
+        tile.badge.frame = NSRect(x: icon.maxX - width * 0.86, y: icon.maxY - height * 0.86, width: width, height: height)
+        tile.badge.cornerRadius = height / 2
+        tile.number.fontSize = size
+        tile.number.frame = NSRect(x: 0, y: (height - size * 1.2) / 2, width: width, height: size * 1.2)
+    }
+
     private func placeLabel(_ bottom: CGFloat) {
-        guard let pointer, menuTile == nil, out > 0.6, let index = index(at: pointer), !tiles[index].entry.isSeparator else { label.isHidden = true; return }
-        let name = OpenApps.shared.name(of: tiles[index].entry)
-        if labelText.stringValue != name { labelText.stringValue = name }
-        let size = labelText.intrinsicContentSize
-        let width = size.width + 24, middle = bounds.midX + places[index].middle
-        label.frame = NSRect(x: min(max(middle - width / 2, 4), bounds.width - width - 4), y: bottom + layout.padding + places[index].size + 18, width: width, height: size.height + 10)
-        label.cornerRadius = label.frame.height / 2
-        label.isHidden = false
+        if case .move(let tile, true) = grip {
+            label.show(text("Remove"), at: NSPoint(x: tile.icon.frame.midX, y: tile.icon.frame.maxY + 4), side: .bottom, in: bounds)
+            return
+        }
+        guard grip == nil || dropTile != nil, menuTile == nil, !isHeld, out > 0.6, let tile = dropTile ?? pointer.flatMap(tile(at:)), !tile.entry.isSeparator else { label.isHidden = true; return }
+        let icon = tile.icon.frame
+        let point = switch side {
+        case .bottom: NSPoint(x: icon.midX, y: icon.maxY + 6)
+        case .left: NSPoint(x: icon.maxX + 6, y: icon.midY)
+        case .right: NSPoint(x: icon.minX - 6, y: icon.midY)
+        }
+        label.show(OpenApps.shared.name(of: tile.entry), at: point, side: side, in: bounds)
     }
 
     // MARK: Pointer
 
     /// Also between the Dock and the edge of the screen, and on icons that have grown out of it.
     func contains(_ point: NSPoint) -> Bool {
-        if point.y <= glass.frame.maxY, point.x >= glass.frame.minX, point.x <= glass.frame.maxX { return point.y >= 0 }
-        guard let index = index(at: point) else { return false }
-        return point.y <= glass.frame.minY + layout.padding + places[index].size
+        let bar = glass.frame, here = along(point)
+        guard let first = places.first, let end = places.last, away(point) >= 0 else { return false }
+        let top = side == .bottom ? bar.maxY : side == .left ? bar.maxX : bounds.width - bar.minX
+        if away(point) <= top { return here >= first.start - layout.padding && here <= end.end + layout.padding }
+        guard let index = places.firstIndex(where: { here >= $0.start && here < $0.end }) else { return false }
+        return away(point) <= top - layout.thickness + layout.padding + places[index].size
     }
 
-    private func index(at point: NSPoint) -> Int? {
-        let x = point.x - bounds.midX
-        return places.firstIndex { x >= $0.start && x < $0.end }
+    private func tile(at point: NSPoint) -> Tile? {
+        let here = along(point)
+        return places.firstIndex { here >= $0.start && here < $0.end }.flatMap { tiles.indices.contains($0) ? tiles[$0] : nil }
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        guard let index = index(at: point), !tiles[index].entry.isSeparator else { return }
-        if event.modifierFlags.contains(.control) { return showMenu(index, event) }
-        pressed = index
+        guard let tile = tile(at: point) else { return }
+        if event.modifierFlags.contains(.control) { return showMenu(tile) }
+        if case .separator = tile.entry { grip = .resize(from: point, tile: chosen.tile); return }
+        grip = .press(tile, point)
+        holding = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard let self, !Task.isCancelled, case .press(let pressed, _) = grip else { return }
+            grip = nil
+            showMenu(pressed)
+        }
         move()
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        switch grip {
+        case .press(let tile, let start):
+            guard hypot(point.x - start.x, point.y - start.y) > 6 else { return }
+            holding?.cancel()
+            guard tile.entry.isMovable else { return }
+            grip = .move(tile, isOut: false)
+            pointer = nil
+            carry(tile, to: point)
+        case .move(let tile, _): carry(tile, to: point)
+        case .resize(let start, let tile): Choices.tile = (tile + away(point) - away(start)).rounded()
+        case nil: break
+        }
+    }
+
+    /// The others make room while the icon is carried along the Dock.
+    private func carry(_ tile: Tile, to point: NSPoint) {
+        let isOut = away(point) > margin + layout.thickness * 1.9
+        grip = .move(tile, isOut: isOut)
+        if !isOut { put(tile, at: along(point)) }
+        move()
+    }
+
+    private func put(_ tile: Tile, at place: CGFloat) {
+        let before = restingMiddles()
+        let others = tiles.filter { $0 !== tile }
+        let places = layout.resting(others.map { $0.entry.isSeparator ? .separator : .icon }, presence: others.map(\.presence))
+        let index = DockEntry.allowed(places.count { $0.middle < place }, for: tile.entry, in: others.map(\.entry))
+        var new = others
+        new.insert(tile, at: index)
+        guard !zip(new, tiles).allSatisfy({ $0 === $1 }) || new.count != tiles.count else { return }
+        tiles = new
+        slide(from: before)
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard let index = pressed else { return }
-        pressed = nil
+        holding?.cancel()
+        let point = convert(event.locationInWindow, from: nil), was = grip
+        grip = nil
         move()
-        let point = convert(event.locationInWindow, from: nil)
-        if contains(point), self.index(at: point) == index { onClick(tiles[index].entry) }
+        switch was {
+        case .press(let tile, _):
+            if contains(point), self.tile(at: point) === tile { onClick(tile.entry, event.modifierFlags, tile.icon.frame) }
+        case .move(let tile, let isOut):
+            waiting = nil
+            tile.offset = 0
+            if isOut { tile.isLeaving = !OpenApps.shared.isOpen(tile.entry) }
+            onChange(tile.entry, tiles.filter { !$0.isLeaving }.map(\.entry), isOut)
+        case .resize, nil: break
+        }
     }
 
     override func rightMouseDown(with event: NSEvent) {
-        if let index = index(at: convert(event.locationInWindow, from: nil)), !tiles[index].entry.isSeparator { showMenu(index, event) }
+        if let tile = tile(at: convert(event.locationInWindow, from: nil)) { showMenu(tile) }
     }
 
-    private func showMenu(_ index: Int, _ event: NSEvent) {
-        menuTile = index
+    private func showMenu(_ tile: Tile) {
+        holding?.cancel()
+        menuTile = tile
+        label.isHidden = true
         move()
-        let entry = tiles[index].entry
-        let menu = TileMenu.make(entry)
-        let place = places[index]
-        // Menus hang down from their point, so it starts as high above the icon as the menu is tall.
-        menu.popUp(positioning: nil, at: NSPoint(x: bounds.midX + place.middle - menu.size.width / 2, y: margin + layout.padding + place.size + 10 + menu.size.height), in: self)
+        let menu = TileMenu.make(tile.entry), icon = tile.icon.frame, size = menu.size
+        // Menus hang down from their upper left corner.
+        let corner = switch side {
+        case .bottom: NSPoint(x: icon.midX - size.width / 2, y: margin + layout.padding + max(icon.height, layout.tile) + 10 + size.height)
+        case .left: NSPoint(x: icon.maxX + 12, y: icon.midY + size.height / 2)
+        case .right: NSPoint(x: icon.minX - 12 - size.width, y: icon.midY + size.height / 2)
+        }
+        menu.popUp(positioning: nil, at: corner, in: self)
         menuTile = nil
         pointer = nil
         move()
     }
 
-    // MARK: Files held over an app open in it
+    // MARK: Things dragged here from elsewhere
 
-    private func app(at info: any NSDraggingInfo) -> (Int, DockApp)? {
-        guard let index = index(at: convert(info.draggingLocation, from: nil)), case .app(let app) = tiles[index].entry else { return nil }
-        return (index, app)
+    private func files(_ info: any NSDraggingInfo) -> [URL] {
+        info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+    }
+
+    /// An app or a folder held between two icons wants a place in the Dock.
+    private func entry(for files: [URL]) -> DockEntry? {
+        guard files.count == 1, let file = files.first else { return nil }
+        let path = file.standardizedFileURL.path(percentEncoded: false), short = path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+        if file.pathExtension == "app" { return Bundle(url: file)?.bundleIdentifier.map { .app(DockApp(id: $0, path: short)) } }
+        return file.hasDirectoryPath && !NSWorkspace.shared.isFilePackage(atPath: short) ? .folder(short) : nil
     }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
 
     override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        let target = app(at: sender)
-        if dropping != target?.0 { dropping = target?.0; move() }
-        return target == nil ? [] : sender.draggingSourceOperationMask.contains(.generic) ? .generic : .copy
+        let point = convert(sender.draggingLocation, from: nil), here = along(point), files = files(sender)
+        defer { move() }
+        guard !files.isEmpty else { return [] }
+        let entry = entry(for: files)
+        if let index = places.firstIndex(where: { here >= $0.start && here < $0.end }), tiles.indices.contains(index), tiles[index] !== guest {
+            let tile = tiles[index], place = places[index]
+            // On the icon itself, not between two of them.
+            let isOnIcon = entry == nil || abs(here - place.middle) < place.length * 0.28
+            if isOnIcon, let operation = operation(tile.entry, files, sender) {
+                dropTile = tile
+                if let guest { guest.isLeaving = true; self.guest = nil }
+                return operation
+            }
+        }
+        dropTile = nil
+        guard let entry, !tiles.contains(where: { $0.entry == entry && $0 !== guest && !$0.isLeaving }) else { return [] }
+        if guest == nil {
+            let tile = make(entry, presence: 0)
+            tiles.append(tile)
+            guest = tile
+        }
+        if let guest { put(guest, at: here) }
+        return sender.draggingSourceOperationMask.contains(.link) ? .link : .generic
     }
 
-    override func draggingExited(_ sender: (any NSDraggingInfo)?) { dropping = nil; move() }
+    private func operation(_ entry: DockEntry, _ files: [URL], _ info: any NSDraggingInfo) -> NSDragOperation? {
+        let mask = info.draggingSourceOperationMask
+        switch entry {
+        case .app: return files.contains { $0.pathExtension == "app" } ? nil : mask.contains(.generic) ? .generic : .copy
+        case .folder(let path):
+            // Holding Option leaves only copying, holding Command only moving.
+            let isMove = mask.contains(.generic) || mask.contains(.move)
+            return isMove && (!mask.contains(.copy) || FileMover.moves(files[0], to: URL(filePath: path))) ? .move : .copy
+        case .trash: return mask.contains(.delete) ? .delete : mask.contains(.generic) ? .generic : .move
+        case .window, .separator: return nil
+        }
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) { endDrag() }
+    override func draggingEnded(_ sender: any NSDraggingInfo) { endDrag() }
+
+    private func endDrag() {
+        dropTile = nil
+        if let guest { guest.isLeaving = true }
+        guest = nil
+        if let waiting { self.waiting = nil; show(waiting) }
+        move()
+    }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        defer { dropping = nil; move() }
-        guard let (_, app) = app(at: sender), let files = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !files.isEmpty else { return false }
-        OpenApps.shared.open(files, with: app)
+        let files = files(sender)
+        if let tile = dropTile, let operation = operation(tile.entry, files, sender) {
+            dropTile = nil
+            // Afterwards, so that a question does not keep the app from which the files came waiting.
+            let entry = tile.entry
+            DispatchQueue.main.async { self.onDrop(files, entry, operation) }
+            return true
+        }
+        guard let tile = guest else { return false }
+        guest = nil
+        waiting = nil
+        onChange(tile.entry, tiles.filter { !$0.isLeaving }.map(\.entry), false)
         return true
+    }
+}
+
+/// The name above an icon: a dark bubble with a small tip, as in Apple's Dock.
+final class DockLabel: NSVisualEffectView {
+    private let name = NSTextField(labelWithString: "")
+    private static let tip: CGFloat = 7
+
+    init() {
+        super.init(frame: .zero)
+        material = .hudWindow
+        blendingMode = .behindWindow
+        state = .active
+        name.font = .systemFont(ofSize: 13)
+        name.textColor = .labelColor
+        name.alignment = .center
+        addSubview(name)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// The tip touches `point`.
+    func show(_ title: String, at point: NSPoint, side: DockSide, in area: NSRect) {
+        let tip = Self.tip
+        if name.stringValue != title { name.stringValue = title }
+        let size = name.intrinsicContentSize
+        let bubble = NSSize(width: ceil(size.width) + 24, height: ceil(size.height) + 8)
+        var frame = switch side {
+        case .bottom: NSRect(x: point.x - bubble.width / 2, y: point.y, width: bubble.width, height: bubble.height + tip)
+        case .left: NSRect(x: point.x, y: point.y - bubble.height / 2, width: bubble.width + tip, height: bubble.height)
+        case .right: NSRect(x: point.x - bubble.width - tip, y: point.y - bubble.height / 2, width: bubble.width + tip, height: bubble.height)
+        }
+        if side == .bottom { frame.origin.x = min(max(frame.minX, 4), area.width - frame.width - 4) }
+        isHidden = false
+        guard frame != self.frame || maskImage == nil else { return }
+        let inner = NSRect(x: side == .left ? tip : 0, y: side == .bottom ? tip : 0, width: bubble.width, height: bubble.height)
+        let end = NSPoint(x: point.x - frame.minX, y: point.y - frame.minY)
+        self.frame = frame
+        name.frame = NSRect(x: inner.minX, y: inner.minY + (inner.height - size.height) / 2, width: inner.width, height: size.height)
+        maskImage = NSImage(size: frame.size, flipped: false) { _ in
+            let path = NSBezierPath(roundedRect: inner, xRadius: inner.height / 2, yRadius: inner.height / 2)
+            path.move(to: end)
+            if side == .bottom { path.line(to: NSPoint(x: end.x + tip, y: tip + 1)); path.line(to: NSPoint(x: end.x - tip, y: tip + 1)) }
+            else { let x = side == .left ? tip + 1 : inner.width - 1; path.line(to: NSPoint(x: x, y: end.y - tip)); path.line(to: NSPoint(x: x, y: end.y + tip)) }
+            path.close()
+            NSColor.black.setFill()
+            path.windingRule = .nonZero
+            path.fill()
+            return true
+        }
     }
 }
