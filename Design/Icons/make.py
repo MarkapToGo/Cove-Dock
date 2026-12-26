@@ -18,6 +18,23 @@ icons={
 '5':[svg(face(512,628,.92,'#ffffff')),svg(rr(132,470,760,390,150),grad('#1E86FA','#6DB3FF',470,860)),svg(rr(0,0,1024,1024,0),grad('#ffffff','#DCEBFB'))],
 '6':[svg(face(512,628,.92,'#BFE0FF')),svg(rr(132,470,760,390,150),grad('#2F6FC4','#1B4688',470,860)),svg(rr(0,0,1024,1024,0),grad('#0A1730','#1A3E77'))],
 }
+light=svg(rr(0,0,1024,1024,0),grad('#ffffff','#DCEBFB'))
+def arch(x,y,w,h,r,f): return rr(x,y,w,h,r,f)
+icons.update({
+# 1 + 3: icons grow out of the Dock behind the face
+'7':[svg(face(512,680,.8)),svg(rr(122,540,780,330,135),grad('#F1F8FF','#ffffff',540,870)),svg(rr(212,390,170,300,48,'#CFE6FF')+rr(642,390,170,300,48,'#CFE6FF')),svg(rr(402,270,220,400,60,'#E6F2FF')),blue],
+# 3 + 5: growing icons in blue on white
+'8':[svg(face(512,500,.78,'#ffffff')),svg(rr(322,310,380,380,98),grad('#1E86FA','#6DB3FF',310,690)),svg(rr(136,470,160,220,50,'#8CC4FF')+rr(728,470,160,220,50,'#8CC4FF')),light],
+# 3, fewer and larger, so that it still reads when small
+'9':[svg(face(512,500,.78)),svg(rr(322,310,380,380,98),grad('#F1F8FF','#ffffff',310,690)),svg(rr(136,470,160,220,50,'#CFE6FF')+rr(728,470,160,220,50,'#CFE6FF')),blue],
+# 1, coming up from the lower edge as a hidden Dock does
+'10':[svg(face(512,770,1.0)),svg(rr(112,560,800,700,170),grad('#F1F8FF','#ffffff',560,1024)),blue],
+# 5, one icon grows out of the Dock
+'11':[svg(face(512,500,.78)),svg(rr(322,310,380,380,98),grad('#ffffff','#EAF4FF',310,690)),svg(rr(172,560,130,130,36,'#CFE6FF')+rr(722,560,130,130,36,'#CFE6FF')),svg(rr(112,500,800,250,100),grad('#1E86FA','#6DB3FF',500,750)),light],
+# 1, winking
+'12':[svg(rr(349.3,559.9,62.6,136.2,31.3,'#0B4FB3')+'<path fill="none" stroke="#0B4FB3" stroke-width="30" stroke-linecap="round" d="M592 640c26 -34 72 -34 98 0"/><path fill="none" stroke="#0B4FB3" stroke-width="27.6" stroke-linecap="round" d="M447.6 742c35.4 32.2 93.4 32.2 128.8 0"/>'),svg(rr(132,470,760,390,150),white),blue],
+})
+only=sys.argv[1:] or list(icons)
 def make(n):
     f=f'{D}/{n}.icon'; shutil.rmtree(f,ignore_errors=True); os.makedirs(f+'/Assets'); groups=[]
     for i,s in enumerate(icons[n]):
@@ -26,4 +43,4 @@ def make(n):
     json.dump({"fill":{"automatic-gradient":"srgb:0.10000,0.50000,0.98000,1.00000"},"groups":groups,"supported-platforms":{"squares":["macOS"]}},open(f+'/icon.json','w'))
     r=subprocess.run([X,f,'--export-image','--output-file',f'{D}/{n}.png','--platform','macOS','--rendition','Default','--width','512','--height','512','--scale','1'],capture_output=True,text=True)
     if r.returncode: print(n,r.stderr[-200:],r.stdout[-200:])
-with ThreadPoolExecutor(3) as e: list(e.map(make,icons))
+with ThreadPoolExecutor(3) as e: list(e.map(make,only))
