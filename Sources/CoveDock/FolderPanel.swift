@@ -1,5 +1,7 @@
 import AppKit
+import Combine
 import DockCore
+import QuickLookThumbnailing
 import SwiftUI
 
 /// What is in a folder of the Dock, as a fan, a grid or a list above its icon.
@@ -93,7 +95,7 @@ private final class KeyPanel: NSPanel {
     override func cancelOperation(_ sender: Any?) { onCancel() }
 }
 
-private struct FolderContent: View {
+struct FolderContent: View {
     let folder: URL, files: [URL], view: Choices.FolderView
     /// Nil opens the folder itself.
     let open: (URL?) -> Void
@@ -106,7 +108,7 @@ private struct FolderContent: View {
         }
     }
 
-    private func icon(_ file: URL, _ size: CGFloat) -> some View { Image(nsImage: NSWorkspace.shared.icon(forFile: file.path)).resizable().frame(width: size, height: size) }
+    private func icon(_ file: URL, _ size: CGFloat) -> some View { FilePicture(file: file, size: size) }
 
     private func button(_ file: URL, @ViewBuilder _ label: () -> some View) -> some View {
         Button { open(file) } label: { label().contentShape(.rect) }.buttonStyle(.plain).onDrag { NSItemProvider(object: file as NSURL) }.help(file.lastPathComponent)
@@ -124,10 +126,10 @@ private struct FolderContent: View {
                 button(file) {
                     HStack(spacing: 10) {
                         Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle).padding(.horizontal, 10).padding(.vertical, 4).glassEffect(.regular, in: .capsule)
-                        icon(file, 52)
+                        icon(file, 52).rotationEffect(.degrees(Double(step) * 0.9))
                     }
                 }
-                .rotationEffect(.degrees(Double(step) * 0.9)).offset(x: lean(step))
+                .offset(x: lean(step))
             }
         }
         .frame(maxWidth: 340, alignment: .trailing).padding(.trailing, 60).padding(.leading, 10).padding(.top, 12)
@@ -164,6 +166,33 @@ private struct FolderContent: View {
             .frame(height: min(CGFloat(max(files.count, 1)), 18) * 26)
             Divider()
             openFolder.padding(8)
+        }
+    }
+}
+
+/// The icon of a file, and as soon as there is one, a small picture of what is in it.
+private struct FilePicture: View {
+    let file: URL, size: CGFloat
+    @StateObject private var preview = Preview()
+
+    var body: some View {
+        Group {
+            if let picture = preview.picture { Image(nsImage: picture).resizable().scaledToFit().clipShape(.rect(cornerRadius: size * 0.05)).shadow(color: .black.opacity(0.3), radius: 1, y: 1) }
+            else { Image(nsImage: NSWorkspace.shared.icon(forFile: file.path)).resizable() }
+        }
+        .frame(width: size, height: size)
+        .task { await preview.load(file, size) }
+    }
+
+    private final class Preview: ObservableObject {
+        @Published var picture: NSImage?
+
+        func load(_ file: URL, _ size: CGFloat) async {
+            let facts = try? file.resourceValues(forKeys: [.isDirectoryKey, .isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey])
+            // Folders and apps have their icons. Files that are only in the cloud are not downloaded for a picture.
+            guard size > 20, facts?.isDirectory != true, facts?.isUbiquitousItem != true || facts?.ubiquitousItemDownloadingStatus == .current else { return }
+            let request = QLThumbnailGenerator.Request(fileAt: file, size: CGSize(width: size, height: size), scale: 2, representationTypes: .thumbnail)
+            picture = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).nsImage
         }
     }
 }

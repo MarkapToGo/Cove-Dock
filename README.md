@@ -2,15 +2,16 @@
 
 A Dock for the Mac that looks like Apple's, without Finder and on every screen. It belongs to Cove, the file browser in `../Cove-Folder`.
 
-This is a first test version. It changes nothing in the system: Apple's Dock stays as it is.
+It copies Apple's Dock: look, settings, three positions, growing icons, hiding, sorting by dragging, badges, jumping icons, menus, folders as fan, grid or list, minimized windows and the Trash.
 
-- `scripts/build-app.sh` builds `build/Cove Dock.app`
-- `swift test` runs the tests. With `DOCK_PICTURE=<folder>` they also take a picture of a grown Dock
-- `Sources/DockCore`: order of the icons, their places, and reading the settings of Apple's Dock
-- `Sources/CoveDock`: the app itself
+- `scripts/build-app.sh` builds `build/Cove Dock.app`. Opening the app a second time shows its settings
+- `swift test` runs the tests. With `DOCK_PICTURE=<folder>` they also take pictures
+- `Sources/DockCore`: order and places of the icons, Apple's settings, moving files without replacing any
+- `Sources/CoveDock`: the app. `AppleDockKeeper` hides Apple's Dock, and a second process brings it back if this one ends. If it ever stays away: ⌥⌘D
 
-## Next
+## Not like Apple's
 
-1. Done: look, open dots, hiding, growing icons, every screen, files dropped on apps
-2. Number badges, sorting by dragging, folders that open in the Dock, files into folders and Trash, minimized windows. Then hiding Apple's Dock, with a guard that brings it back
-3. Window previews, Cove's shelf, live icons
+- Menu entries that apps make only for Apple's Dock. Windows and "New Window" are there instead
+- Icons that apps draw live, such as the date of Calendar
+- "Open at Login" in the menu of other apps
+- Without hiding, zoomed windows go behind the Dock: macOS keeps space only for its own

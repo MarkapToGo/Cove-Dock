@@ -1,5 +1,6 @@
 import AppKit
 import DockCore
+import SwiftUI
 import Testing
 @testable import CoveDock
 
@@ -92,7 +93,7 @@ import Testing
         #expect(changes.count == count && clicks == 0 && !view.isBusy)
     }
 
-    @Test func standsUprightOnBothSides() {
+    @Test func standsUprightOnBothSides() throws {
         for side in [DockSide.left, .right] {
             let (view, window) = make(side: side)
             var clicked: [DockEntry] = []
@@ -106,7 +107,33 @@ import Testing
             view.pointer = at(3)
             run(view, 1)
             #expect(abs(view.places[3].size - 112) < 0.5)
+            if let folder = ProcessInfo.processInfo.environment["DOCK_PICTURE"], side == .left { try picture(window, folder, "left") }
             #expect(view.contains(at(3, away: 115)) && !view.contains(at(3, away: 160)))
+        }
+    }
+
+    @Test func foldersOpenInTheirOrder() async throws {
+        let files = FileManager.default, root = files.temporaryDirectory.appending(path: "CoveDockFolder-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try files.createDirectory(at: root.appending(path: "Reise"), withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: root) }
+        for (index, name) in ["Rechnung 10.pdf", "Rechnung 9.pdf", "Bild mit einem langen Namen.png", "Notizen.md", ".versteckt"].enumerated() {
+            let file = root.appending(path: name)
+            try Data("x".utf8).write(to: file)
+            try files.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1e9 + Double(index) * 100)], ofItemAtPath: file.path)
+        }
+        let byName = await FolderPanel.read(root.path, .name).map(\.lastPathComponent)
+        #expect(byName == ["Bild mit einem langen Namen.png", "Notizen.md", "Rechnung 9.pdf", "Rechnung 10.pdf", "Reise"])
+        #expect(await FolderPanel.read(root.path, .modified).map(\.lastPathComponent).dropFirst().first == "Notizen.md")
+        #expect(await FolderPanel.read(root.path + "/gone", .name).isEmpty)
+        for view in [Choices.FolderView.fan, .grid, .list] {
+            let host = NSHostingView(rootView: FolderContent(folder: root, files: await FolderPanel.read(root.path, .name), view: view) { _ in })
+            let size = host.fittingSize
+            #expect(size.width > 200 && size.width < 900 && size.height > 100 && size.height < 700, "\(view): \(size)")
+            guard let folder = ProcessInfo.processInfo.environment["DOCK_PICTURE"] else { continue }
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            try picture(window, folder, view.rawValue)
         }
     }
 
@@ -132,14 +159,14 @@ import Testing
     }
 
     /// Glass only shows in a real window, so this one opens for a moment behind all others. Only runs when asked for.
-    private func picture(_ window: NSWindow, _ folder: String) throws {
+    private func picture(_ window: NSWindow, _ folder: String, _ name: String = "grown") throws {
         window.backgroundColor = NSColor(red: 0.25, green: 0.42, blue: 0.48, alpha: 1)
         window.orderBack(nil)
         defer { window.orderOut(nil) }
         RunLoop.main.run(until: .now + 0.6)
         let tool = Process()
         tool.executableURL = URL(filePath: "/usr/sbin/screencapture")
-        tool.arguments = ["-x", "-o", "-l\(window.windowNumber)", folder + "/grown.png"]
+        tool.arguments = ["-x", "-o", "-l\(window.windowNumber)", folder + "/\(name).png"]
         try tool.run()
         tool.waitUntilExit()
     }
