@@ -31,12 +31,12 @@ final class Signals {
     func update() {
         guard let make, let read else { return }
         var badges: [String: String] = [:], asking: Set<String> = []
-        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
-            guard let id = app.bundleIdentifier, let key = make(nil, app.processIdentifier)?.takeRetainedValue() else { continue }
+        for (id, app, pid) in OpenApps.shared.processes {
+            guard let key = make(nil, pid)?.takeRetainedValue() else { continue }
             // -2 stands for the session of this user.
             let label = (read(-2, key, "StatusLabel" as CFString)?.takeRetainedValue() as? [String: Any])?["label"] as? String
             if let label, !label.isEmpty { badges[id] = label }
-            if !app.isActive, (read(-2, key, "LSWantsAttention" as CFString)?.takeRetainedValue() as? NSNumber)?.boolValue == true { asking.insert(id) }
+            if (read(-2, key, "LSWantsAttention" as CFString)?.takeRetainedValue() as? NSNumber)?.boolValue == true, !app.isActive { asking.insert(id) }
         }
         guard badges != self.badges || asking != self.asking else { return }
         let new = asking.subtracting(self.asking)

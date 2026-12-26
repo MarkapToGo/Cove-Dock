@@ -30,6 +30,8 @@ final class DockView: NSView {
     private(set) var tiles: [Tile] = []
     private(set) var places: [DockLayout.Place] = []
     private var link: CADisplayLink?
+    /// Nothing moves any more, and for how many pictures.
+    private var isStill = false, calm = 0
     private var last: CFTimeInterval = 0
     /// Both go smoothly from 0 to 1: how far the Dock is out, and how far the icons have grown.
     private var out: CGFloat = 0, growth: CGFloat = 0
@@ -50,6 +52,7 @@ final class DockView: NSView {
     /// The icon under the pointer, or nil while something else goes on.
     var onHover: (DockEntry?, NSRect) -> Void = { _, _ in }
     private var hovered: DockEntry?
+    private var named: (entry: DockEntry, name: String)?
     var isShown = false { didSet { if isShown != oldValue { move() } } }
     /// Whether the icons grow under the pointer.
     var grows = true { didSet { if grows != oldValue { move() } } }
@@ -217,7 +220,11 @@ final class DockView: NSView {
     // MARK: Movement
 
     private func move() {
-        guard link == nil else { return }
+        isStill = false
+        if let link {
+            if link.isPaused { last = CACurrentMediaTime(); link.isPaused = false }
+            return
+        }
         last = CACurrentMediaTime()
         let link = displayLink(target: self, selector: #selector(step(_:)))
         link.add(to: .main, forMode: .common)
@@ -228,7 +235,14 @@ final class DockView: NSView {
 
     @objc private func step(_ link: CADisplayLink) {
         let now = CACurrentMediaTime()
-        advance(by: min(now - last, 0.05), at: now)
+        // Making a new link for every movement of the pointer is slow, so it waits a moment and then only pauses.
+        if isStill {
+            calm += 1
+            if calm > 20 { link.isPaused = true }
+        } else {
+            calm = 0
+            advance(by: min(now - last, 0.05), at: now)
+        }
         last = now
     }
 
@@ -261,9 +275,12 @@ final class DockView: NSView {
         }
         if draw(now, isCalm) { isMoving = true }
         if !isMoving {
-            link?.invalidate()
-            link = nil
-            if !isShown { onHidden() }
+            isStill = true
+            if !isShown {
+                link?.invalidate()
+                link = nil
+                onHidden()
+            }
         }
     }
 
@@ -275,16 +292,20 @@ final class DockView: NSView {
         var isJumping = false
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        icons.frame = bounds
-        glass.cornerRadius = layout.radius
+        if icons.frame != bounds { icons.frame = bounds }
         // Whole points, because the glass would otherwise be drawn a little beside its own edge.
         // Its dark rim lies outside of it, so it is a point shorter at both ends.
         let (start, stop) = ((first.start - layout.side).rounded() + 1, (end.end + layout.side).rounded() - 1)
-        glass.frame = rect(middle: (start + stop) / 2, away: bottom, length: stop - start, height: layout.thickness)
-        rimHolder.frame = glass.frame
-        rim.frame = rimHolder.bounds
-        rim.cornerRadius = layout.radius
-        rimMask.fit(rimHolder.bounds.size, radius: layout.radius, isUpright: side != .bottom)
+        let bar = rect(middle: (start + stop) / 2, away: bottom, length: stop - start, height: layout.thickness)
+        // Setting it again makes macOS build the glass anew, even if it is the same.
+        if glass.frame != bar || glass.cornerRadius != layout.radius {
+            glass.cornerRadius = layout.radius
+            glass.frame = bar
+            rimHolder.frame = bar
+            rim.frame = rimHolder.bounds
+            rim.cornerRadius = layout.radius
+            rimMask.fit(rimHolder.bounds.size, radius: layout.radius, isUpright: side != .bottom)
+        }
         glass.tune()
         rim.tune()
         for (tile, place) in zip(tiles, places) {
@@ -348,14 +369,20 @@ final class DockView: NSView {
             label.show(text("Remove"), at: NSPoint(x: tile.icon.frame.midX, y: tile.icon.frame.maxY + 4), side: .bottom, in: bounds)
             return
         }
-        guard grip == nil || dropTile != nil, menuTile == nil, !isHeld, out > 0.6, let tile = dropTile ?? pointer.flatMap(tile(at:)), !tile.entry.isSeparator else { label.isHidden = true; return }
+        guard grip == nil || dropTile != nil, menuTile == nil, !isHeld, out > 0.6, let tile = dropTile ?? pointer.flatMap(tile(at:)), !tile.entry.isSeparator else {
+            if !label.isHidden { label.isHidden = true }
+            named = nil
+            return
+        }
         let icon = tile.icon.frame
         let point = switch side {
         case .bottom: NSPoint(x: icon.midX, y: icon.maxY + 3)
         case .left: NSPoint(x: icon.maxX + 3, y: icon.midY)
         case .right: NSPoint(x: icon.minX - 3, y: icon.midY)
         }
-        label.show(OpenApps.shared.name(of: tile.entry), at: point, side: side, in: bounds)
+        // Looking up a name reads the disk, so it is asked only when the pointer comes to another icon.
+        if named?.entry != tile.entry { named = (tile.entry, OpenApps.shared.name(of: tile.entry)) }
+        label.show(named?.name ?? "", at: point, side: side, in: bounds)
     }
 
     /// The dividing line changes the size, and the pointer says so. macOS lets only the app in front change it, unless told otherwise.
@@ -626,6 +653,9 @@ final class DockLabel: NSVisualEffectView {
         }
     }
     private static let tip: CGFloat = 7
+    private var size = NSSize.zero
+    /// For which bubble and which place of the tip the shape was drawn.
+    private var drawn: (NSSize, NSPoint)?
 
     init() {
         super.init(frame: .zero)
@@ -643,8 +673,10 @@ final class DockLabel: NSVisualEffectView {
     /// The tip touches `point`.
     func show(_ title: String, at point: NSPoint, side: DockSide, in area: NSRect) {
         let tip = Self.tip
-        if name.stringValue != title { name.stringValue = title }
-        let size = name.intrinsicContentSize
+        if name.stringValue != title || size == .zero {
+            name.stringValue = title
+            size = name.intrinsicContentSize
+        }
         let bubble = NSSize(width: ceil(size.width) + 25, height: 25)
         var frame = switch side {
         case .bottom: NSRect(x: point.x - bubble.width / 2, y: point.y, width: bubble.width, height: bubble.height + tip)
@@ -652,11 +684,15 @@ final class DockLabel: NSVisualEffectView {
         case .right: NSRect(x: point.x - bubble.width - tip, y: point.y - bubble.height / 2, width: bubble.width + tip, height: bubble.height)
         }
         if side == .bottom { frame.origin.x = min(max(frame.minX, 4), area.width - frame.width - 4) }
-        isHidden = false
+        // Whole points keep the letters sharp and the shape the same.
+        frame.origin = NSPoint(x: frame.minX.rounded(), y: frame.minY.rounded())
+        if isHidden { isHidden = false }
         guard frame != self.frame || maskImage == nil else { return }
         let inner = NSRect(x: side == .left ? tip : 0, y: side == .bottom ? tip : 0, width: bubble.width, height: bubble.height)
-        let end = NSPoint(x: point.x - frame.minX, y: point.y - frame.minY)
+        let end = NSPoint(x: (point.x - frame.minX).rounded(), y: (point.y - frame.minY).rounded())
         self.frame = frame
+        guard drawn == nil || drawn! != (frame.size, end) else { return }
+        drawn = (frame.size, end)
         name.frame = NSRect(x: inner.minX, y: inner.minY + ((inner.height - size.height) / 2).rounded(.down) + 1, width: inner.width, height: size.height)
         maskImage = NSImage(size: frame.size, flipped: false) { _ in
             let path = NSBezierPath(roundedRect: inner, xRadius: inner.height / 2, yRadius: inner.height / 2)

@@ -6,6 +6,8 @@ final class OpenApps: NSObject {
     static let shared = OpenApps()
 
     private(set) var open: [DockApp] = []
+    /// Their processes. Asking macOS for the kind of every running program is slow, so it is done only when one comes or goes.
+    private(set) var processes: [(id: String, app: NSRunningApplication, pid: pid_t)] = []
     /// Apps that are starting. Their icons jump until they are ready.
     private(set) var starting: Set<String> = []
     private var watch: NSKeyValueObservation?
@@ -33,6 +35,7 @@ final class OpenApps: NSObject {
             guard let id = app.bundleIdentifier, let path = app.bundleURL?.path(percentEncoded: false) else { return nil }
             return DockApp(id: id, path: path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path)
         }
+        processes = apps.compactMap { app in app.bundleIdentifier.map { ($0, app, app.processIdentifier) } }
         let ready = Set(apps.filter(\.isFinishedLaunching).compactMap(\.bundleIdentifier))
         let still = starting.subtracting(ready)
         guard now != open || still != starting else { return }

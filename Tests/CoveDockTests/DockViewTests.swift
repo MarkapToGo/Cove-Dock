@@ -228,20 +228,34 @@ import Testing
             try tool.run()
             tool.waitUntilExit()
         }
-        // Sweeping over it for four seconds: how much work it is, and whether the glass keeps its values.
+        // Eight seconds of rest, then eight of sweeping over it: how much work it is here and for the program that draws the screen.
         let glass = view.subviews.compactMap { $0 as? DockGlass }.first
-        var used = rusage(), wrong = 0, count = 0
-        getrusage(RUSAGE_SELF, &used)
-        let before = Double(used.ru_utime.tv_sec + used.ru_stime.tv_sec) + Double(used.ru_utime.tv_usec + used.ru_stime.tv_usec) / 1e6, start = Date.now
-        while Date.now < start + 4 {
-            view.pointer = NSPoint(x: view.bounds.midX + 450 * sin(-start.timeIntervalSinceNow * 2), y: 51)
-            RunLoop.main.run(until: .now + 0.008)
-            count += 1
-            if glass?.isTuned != true { wrong += 1 }
+        var wrong = 0, count = 0
+        func used() throws -> (Double, Double) {
+            var own = rusage()
+            getrusage(RUSAGE_SELF, &own)
+            let tool = Process(), pipe = Pipe()
+            tool.executableURL = URL(filePath: "/bin/sh")
+            tool.arguments = ["-c", "ps -o time= -p $(pgrep -x WindowServer)"]
+            tool.standardOutput = pipe
+            try tool.run()
+            tool.waitUntilExit()
+            let parts = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ":").compactMap { Double($0) }
+            return (Double(own.ru_utime.tv_sec + own.ru_stime.tv_sec) + Double(own.ru_utime.tv_usec + own.ru_stime.tv_usec) / 1e6, parts.reduce(0) { $0 * 60 + $1 })
         }
-        getrusage(RUSAGE_SELF, &used)
-        let after = Double(used.ru_utime.tv_sec + used.ru_stime.tv_sec) + Double(used.ru_utime.tv_usec + used.ru_stime.tv_usec) / 1e6
-        print("SWEEP \(Int((after - before) / 4 * 100)) % CPU, glass wrong in \(wrong) of \(count) pictures")
+        for isSweeping in [false, true] {
+            view.pointer = nil
+            RunLoop.main.run(until: .now + 0.5)
+            let before = try used(), start = Date.now
+            while Date.now < start + 8 {
+                if isSweeping { view.pointer = NSPoint(x: view.bounds.midX + 450 * sin(-start.timeIntervalSinceNow * 2), y: 51) }
+                RunLoop.main.run(until: .now + 0.008)
+                count += 1
+                if glass?.isTuned != true { wrong += 1 }
+            }
+            let after = try used()
+            print("SWEEP \(isSweeping ? "moving" : "still"): Dock \(((after.0 - before.0) / 8 * 1000).rounded() / 10) %, screen \(((after.1 - before.1) / 8 * 1000).rounded() / 10) %, glass wrong in \(wrong) of \(count)")
+        }
         #expect(wrong == 0)
     }
 
