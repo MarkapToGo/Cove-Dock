@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>The bay behind the Dock in the picture at the top of the GitHub page, and the windows in its preview.</title>
+<link rel="stylesheet" href="style.css">
+<style>
+svg { display: block } section.w { display: none; width: 960px; height: 600px; border-radius: 0; background: #1c1c1b; color: #f2f2f0 }
+section.w:target { display: block } body:has(section.w:target) > svg { display: none } .bar { height: 62px } .bar .lights { position: static; background: none; padding: 0; margin-right: 12px }
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; padding: 24px } .grid svg { width: 100%; height: 145px; border-radius: 8px } .grid div { text-align: center }
+</style>
+<svg width="1300" height="600" viewBox="0 0 1300 600" preserveAspectRatio="xMidYMid slice">
+<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a68b4"/><stop offset="1" stop-color="#a8c6e2"/></linearGradient><linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5f9dce"/><stop offset="1" stop-color="#17324d"/></linearGradient></defs>
+<path fill="url(#sky)" d="M0 0h1300v600H0z"/><circle cx="1010" cy="120" r="44" fill="#fff"/>
+<path fill="#86aed3" d="M0 250q150-90 330-50t300 40 280-60 390 40v200H0z"/>
+<path fill="url(#sea)" d="M0 300h1300v300H0z"/>
+<path fill="#35597a" d="M0 210q120-40 220 10t150 90q60 30 130 30H0z"/><path fill="#24445f" d="M1300 190q-150 0-220 70t-190 75h410z"/>
+<path fill="#dfeaf5" opacity=".35" d="M430 352q210-16 420 0-210 12-420 0zM560 392q110-9 220 0-110 8-220 0z"/>
+</svg>
+<section class="w" id="photos"><div class="bar"><span class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span>Photos</div><div class="grid" id="g"></div></section>
+<section class="w" id="letters"><div class="bar"><span class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span>Letters</div><div class="alt" id="l" style="padding:12px"></div></section>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="folder" viewBox="0 0 24 20"><path d="M1 4a2 2 0 0 1 2-2h5l2.2 2H21a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2z" fill="#4a9bd4"/><path d="M1 7.5h22V17a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2z" fill="#74bdec"/></symbol>
+  <symbol id="line" viewBox="0 0 24 20"><path d="M2 4.5A1.5 1.5 0 0 1 3.500 3H8l2 2h10.500A1.500 1.500 0 0 1 22 6.500v9a1.500 1.500 0 0 1-1.500 1.500h-17A1.500 1.500 0 0 1 2 15.500zM2 8h20" fill="none" stroke="#c4c4c0" stroke-width="1.500"/></symbol>
+  <symbol id="file" viewBox="0 0 24 20"><path d="M6 1h8l4 4v14H6z" fill="#f4f4f2"/><path d="M14 1v4h4M8.500 9h7M8.500 12h7M8.500 15h5" fill="none" stroke="#a9a9a5" stroke-width="1.200"/></symbol>
+  <symbol id="photo" viewBox="0 0 84 56" preserveAspectRatio="none"><path fill="#8fbbe0" d="M0 0h84v56H0z"/><circle cx="62" cy="15" r="6" fill="#fff"/><path fill="#5f93b5" d="M0 34q20-14 42-2t42-4v28H0z"/><path fill="#35597a" d="M0 45q24-12 46-2t38-3v16H0z"/></symbol>
+  <symbol id="dusk" viewBox="0 0 84 56" preserveAspectRatio="none"><path fill="#7d6aa8" d="M0 0h84v56H0z"/><path fill="#e59a8f" d="M0 18h84v20H0z"/><circle cx="24" cy="20" r="6" fill="#fff"/><path fill="#574b82" d="M0 36q22-12 44-2t40-4v26H0z"/><path fill="#2c2650" d="M0 46q24-10 46-1t38-3v14H0z"/></symbol>
+  <symbol id="green" viewBox="0 0 84 56" preserveAspectRatio="none"><path fill="#a8d3ee" d="M0 0h84v56H0z"/><circle cx="42" cy="14" r="6" fill="#fff"/><path fill="#7fb08a" d="M0 32q20-12 42-1t42-5v30H0z"/><path fill="#3a6c50" d="M0 45q24-12 46-2t38-3v16H0z"/></symbol>
+</svg>
+<script>
+const pictures = [['photo', 'Harbor'], ['dusk', 'Pier'], ['green', 'Dunes'], ['photo', 'Ferry'], ['green', 'Low tide'], ['photo', 'Mole'], ['dusk', 'Dusk'], ['green', 'Path']]
+g.innerHTML = pictures.map(([p, n]) => `<div><svg><use href="#${p}"/></svg>${n}</div>`).join('')
+l.innerHTML = [['Contract.pdf', '240 KB'], ['Thanks.docx', '31 KB'], ['Notes.txt', '2 KB'], ['Invoice.pdf', '88 KB'], ['Receipt.pdf', '64 KB'], ['Total.csv', '5 KB'], ['Packing.md', '1 KB'], ['Budget 2027.csv', '12 KB']].map(([n, s]) => `<div class="row" style="height:58px"><svg class="ic"><use href="#file"/></svg>${n}<span class="end">${s}</span></div>`).join('')
+</script>

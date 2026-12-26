@@ -174,6 +174,15 @@ import Testing
         #expect(icons.allSatisfy { $0.frame.height > told.height + 1 || $0.frame.maxY <= told.maxY + 1 })
     }
 
+    /// Safari in Applications is a link. Its icon must not get the small arrow of links.
+    @Test func aLinkedAppHasItsPlainIcon() throws {
+        let files = FileManager.default, link = files.temporaryDirectory.appending(path: "CoveDockLink-\(UUID().uuidString).app").path(percentEncoded: false)
+        try files.createSymbolicLink(atPath: link, withDestinationPath: "/System/Applications/Notes.app")
+        defer { try? files.removeItem(atPath: link) }
+        func picture(_ path: String) -> Data? { OpenApps.shared.icon(of: .app(DockApp(id: "a", path: path)))?.tiffRepresentation }
+        #expect(picture(link) != nil && picture(link) == picture("/System/Applications/Notes.app"))
+    }
+
     /// The first file covers most of the stack, the others show above it.
     @Test func aStackShowsItsFirstFileInFront() throws {
         func plain(_ color: NSColor) -> NSImage { NSImage(size: NSSize(width: 64, height: 64), flipped: false) { color.setFill(); $0.fill(); return true } }
@@ -288,6 +297,72 @@ import Testing
         #expect(model.pictures[1] != nil)
         model.set([])
         #expect(model.pictures.isEmpty)
+    }
+
+    /// The picture at the top of the GitHub page: this Dock and its preview as they are, in front of a drawn bay. See scripts/pictures.sh.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DOCK_PAGE"] != nil)) func drawThePictureForThePage() async throws {
+        let folder = try #require(ProcessInfo.processInfo.environment["DOCK_PAGE"]), screen = NSScreen.screens[0].frame
+        let place = NSRect(x: (screen.width - 1300) / 2, y: 110, width: 1300, height: 600)
+        func window(_ frame: NSRect, _ view: NSView, _ level: Int) -> NSWindow {
+            let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.appearance = NSAppearance(named: .darkAqua)
+            window.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + level)
+            window.contentView = view
+            window.orderFrontRegardless()
+            return window
+        }
+        func picture(_ name: String) throws -> NSImage { try #require(NSImage(contentsOfFile: "\(folder)/\(name).png")) }
+        let bay = NSImageView(image: try picture("bay"))
+        bay.imageScaling = .scaleAxesIndependently
+
+        func app(_ id: String, _ path: String) -> DockEntry { .app(DockApp(id: id, path: path)) }
+        let cove = DockApp(id: "app.cove.Cove", path: "/Applications/Cove.app")
+        let system = ["Mail", "Calendar", "Notes", "Music", "Photos", "Maps", "Messages"].map { app($0 == "Calendar" ? CalendarIcon.id : "com.apple.\($0)", "/System/Applications/\($0).app") }
+        let entries = [app("com.apple.Safari", "/Applications/Safari.app")] + system[..<4] + [.app(cove)] + system[4...] + [.separator(1), .folder("/Library"), .trash]
+        let dock = DockView(frame: NSRect(x: 0, y: 0, width: 1300, height: 300), layout: DockLayout(tile: 64, largest: 96), side: .bottom)
+        dock.show(entries)
+        dock.isShown = true
+        dock.isHeld = true
+        run(dock, 1)
+        var icon = NSRect.zero
+        dock.onHover = { entry, frame in if entry == .app(cove) { icon = frame } }
+        let pointer = try #require(stride(from: CGFloat(200), to: 1100, by: 5).first { x in
+            dock.pointer = NSPoint(x: x, y: 40)
+            run(dock, 0.1)
+            return icon != .zero
+        }) + 34
+        dock.pointer = NSPoint(x: pointer, y: 40)
+        run(dock, 1)
+
+        let model = PreviewModel(app: cove, height: 160, room: 1100)
+        model.set(try [("photos", "Photos"), ("list", "Projects"), ("letters", "Letters")].enumerated().map { number, one in
+            let image = try #require(try picture(one.0).cgImage(forProposedRect: nil, context: nil, hints: nil))
+            return (Windows.Item(id: number, title: one.1, isShrunk: false, isFront: number == 0, element: AXUIElementCreateSystemWide(), frame: CGRect(x: 0, y: 0, width: image.width, height: image.height)), image)
+        })
+        let host = NSHostingView(rootView: PreviewContent(model: model)), size = host.fittingSize
+        let left = place.minX + max(24, pointer - size.width / 2)
+        let windows = [
+            window(place, bay, 1),
+            window(NSRect(x: place.minX, y: place.minY, width: 1300, height: 300), dock, 2),
+            window(NSRect(origin: NSPoint(x: left, y: place.minY + icon.maxY + 10), size: size), host, 3),
+        ]
+        try await Task.sleep(for: .milliseconds(400))
+        let first = try #require(model.places[0])
+        model.move(to: CGPoint(x: first.midX, y: first.midY))
+        let arrow = NSCursor.arrow.image
+        let mouse = window(NSRect(x: left + first.midX + 20, y: place.minY + icon.maxY + 10 + size.height - first.midY - 40, width: arrow.size.width * 1.3, height: arrow.size.height * 1.3), NSImageView(image: arrow), 4)
+        (mouse.contentView as? NSImageView)?.imageScaling = .scaleProportionallyUpOrDown
+        run(dock, 0.5)
+        try await Task.sleep(for: .milliseconds(700))
+        let capture = Process()
+        capture.executableURL = URL(filePath: "/usr/sbin/screencapture")
+        capture.arguments = ["-x", "-R\(Int(place.minX)),\(Int(screen.height - place.maxY)),1300,600", folder + "/top.png"]
+        try capture.run()
+        capture.waitUntilExit()
+        for window in windows + [mouse] { window.close() }
     }
 
     /// The preview of real windows, made here, as a picture.

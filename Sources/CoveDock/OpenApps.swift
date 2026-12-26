@@ -182,7 +182,8 @@ final class OpenApps: NSObject {
 
     private func icon(_ path: String) -> NSImage {
         if !FileManager.default.fileExists(atPath: path), let unknown = NSImage(contentsOfFile: "/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/GenericQuestionMarkIcon.icns") { return unknown }
-        return NSWorkspace.shared.icon(forFile: path)
+        // Safari in Applications is only a link, whose own icon has a small arrow.
+        return NSWorkspace.shared.icon(forFile: URL(filePath: path).resolvingSymlinksInPath().path(percentEncoded: false))
     }
 }
 

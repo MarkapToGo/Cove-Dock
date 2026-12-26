@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>The features of Cove Dock. scripts/pictures.sh turns this into docs/pictures/features.png.</title>
+<link rel="stylesheet" href="style.css">
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="folder" viewBox="0 0 24 20"><path d="M1 4a2 2 0 0 1 2-2h5l2.2 2H21a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2z" fill="#4a9bd4"/><path d="M1 7.5h22V17a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2z" fill="#74bdec"/></symbol>
+  <symbol id="line" viewBox="0 0 24 20"><path d="M2 4.5A1.5 1.5 0 0 1 3.500 3H8l2 2h10.500A1.500 1.500 0 0 1 22 6.500v9a1.500 1.500 0 0 1-1.500 1.500h-17A1.500 1.500 0 0 1 2 15.500zM2 8h20" fill="none" stroke="#c4c4c0" stroke-width="1.500"/></symbol>
+  <symbol id="file" viewBox="0 0 24 20"><path d="M6 1h8l4 4v14H6z" fill="#f4f4f2"/><path d="M14 1v4h4M8.500 9h7M8.500 12h7M8.500 15h5" fill="none" stroke="#a9a9a5" stroke-width="1.200"/></symbol>
+  <symbol id="photo" viewBox="0 0 84 56" preserveAspectRatio="none"><path fill="#8fbbe0" d="M0 0h84v56H0z"/><circle cx="62" cy="15" r="6" fill="#fff"/><path fill="#5f93b5" d="M0 34q20-14 42-2t42-4v28H0z"/><path fill="#35597a" d="M0 45q24-12 46-2t38-3v16H0z"/></symbol>
+  <symbol id="dusk" viewBox="0 0 84 56" preserveAspectRatio="none"><path fill="#7d6aa8" d="M0 0h84v56H0z"/><path fill="#e59a8f" d="M0 18h84v20H0z"/><circle cx="24" cy="20" r="6" fill="#fff"/><path fill="#574b82" d="M0 36q22-12 44-2t40-4v26H0z"/><path fill="#2c2650" d="M0 46q24-10 46-1t38-3v14H0z"/></symbol>
+  <symbol id="green" viewBox="0 0 84 56" preserveAspectRatio="none"><path fill="#a8d3ee" d="M0 0h84v56H0z"/><circle cx="42" cy="14" r="6" fill="#fff"/><path fill="#7fb08a" d="M0 32q20-12 42-1t42-5v30H0z"/><path fill="#3a6c50" d="M0 45q24-12 46-2t38-3v16H0z"/></symbol>
+</svg>
+<main>
+<section class="small">
+<h2>On every window preview</h2>
+<div><span class="icon"><img src="icons/window.png" height="32"></span><b>Window buttons</b><small>Close, minimize, full screen</small></div>
+<div><span class="icon"><img src="icons/closeall.png" height="32"></span><b>Close all windows</b><small>With one click</small></div>
+<div><span class="icon"><img src="icons/force.png" height="32"></span><b>Quit or force quit</b><small>When an app hangs</small></div>
+<div><span class="icon"><img src="icons/peek.png" height="32"></span><b>Full size</b><small>Rest on a picture to see it</small></div>
+<div><span class="icon"><img src="icons/drag.png" height="32"></span><b>Drag it out</b><small>And the window moves there</small></div>
+<div><span class="icon"><img src="icons/halves.png" height="32"></span><b>Left, right or all</b><small>In the menu of a right click</small></div>
+<div><span class="icon"><img src="icons/swipe.png" height="32"></span><b>Swipe</b><small>Up fills, down minimizes</small></div>
+<div><span class="icon"><img src="icons/list.png" height="32"></span><b>List of titles</b><small>For apps with many windows</small></div>
+<div><span class="icon"><img src="icons/desktops.png" height="32"></span><b>Other desktops</b><small>Their windows are there too</small></div>
+</section>
+
+<section class="">
+<h2>Folders open in place</h2>
+<p>As a fan, a grid or a list, and closed as a folder or a stack.</p>
+<div class="stage"><div class="win" style="left:120px;top:0;width:400px;height:200px"><div class="bar"><svg class="ic"><use href="#folder"/></svg>Letters</div><div style="padding:8px"><div class="row"><svg class="ic"><use href="#file"/></svg>Contract.pdf<span class="end">240 KB</span></div><div class="row"><svg class="ic"><use href="#file"/></svg>Thanks.docx<span class="end">31 KB</span></div><div class="row"><svg class="ic"><use href="#file"/></svg>Notes.txt<span class="end">2 KB</span></div></div></div><div class="dock" style="left:224px;top:212px;"><i class="g"></i><svg viewBox="0 0 24 20" style="border-radius:0"><use href="#folder"/></svg><i class="b"></i></div></div>
+</section>
+
+<section class="navy">
+<h2>One on every screen</h2>
+<p>Each screen has its own Dock. No more fetching it from another one.</p>
+<div class="stage"><div class="screen" style="left:36px;top:92px;width:216px;height:146px"><svg width="10" height="10"><use href="#green"/></svg><div class="dock" style="left:16px;top:94px;transform:scale(.46);transform-origin:0 0"><i class="a"></i><i class="b"></i><img src="icons/cove.png"><i class="d"></i><i class="e"></i><i class="f"></i></div></div><div class="screen" style="left:272px;top:30px;width:332px;height:210px"><svg width="10" height="10"><use href="#photo"/></svg><div class="dock" style="left:34px;top:142px;transform:scale(.66);transform-origin:0 0"><i class="a"></i><i class="b"></i><img src="icons/cove.png"><i class="d"></i><i class="e"></i><i class="f"></i></div></div></div>
+</section>
+
+<section class="small">
+<h2>And what you know from Apple’s Dock</h2>
+<div><span class="icon"><img src="icons/grow.png" height="32"></span><b>Icons that grow</b><small>As the pointer comes near</small></div>
+<div><span class="icon"><img src="icons/edge.png" height="32"></span><b>Hides at the edge</b><small>Comes out when you touch it</small></div>
+<div><span class="icon"><img src="icons/side.png" height="32"></span><b>Left, bottom or right</b><small>Like Apple’s Dock</small></div>
+<div><span class="icon"><img src="icons/badge.png" height="32"></span><b>Badges</b><small>The red numbers of your apps</small></div>
+<div><span class="icon"><img src="icons/jump.png" height="32"></span><b>Jumping icons</b><small>While an app is starting</small></div>
+<div><span class="icon"><img src="icons/mini.png" height="32"></span><b>Minimized windows</b><small>As a small picture in the Dock</small></div>
+<div><span class="icon"><img src="icons/trash.png" height="32"></span><b>Trash</b><small>Drop files on it, empty it</small></div>
+<div><span class="icon"><img src="icons/sort.png" height="32"></span><b>Sort by dragging</b><small>Pull an icon out to remove it</small></div>
+<div><span class="icon"><img src="icons/recent.png" height="32"></span><b>Recent apps</b><small>If you want to see them</small></div>
+<div><span class="icon"><img src="icons/copy.png" height="32"></span><b>Your settings</b><small>Copied from Apple’s Dock</small></div>
+<div><span class="icon"><img src="icons/safe.png" height="32"></span><b>A way back</b><small>⌥⌘D shows Apple’s Dock</small></div>
+<div><span class="icon"><img src="icons/lang.png" height="32"></span><b>Two languages</b><small>English and German</small></div>
+</section>
+
+</main>
