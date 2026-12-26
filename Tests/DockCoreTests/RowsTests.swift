@@ -21,7 +21,8 @@ struct RowsTests {
 
     @Test func picturesKeepTheShapeOfTheirWindow() {
         #expect(Rows.size(of: CGSize(width: 1600, height: 1000), height: 100) == CGSize(width: 160, height: 100))
-        #expect(Rows.size(of: CGSize(width: 100, height: 1000), height: 100).width == 75)
+        #expect(Rows.size(of: CGSize(width: 100, height: 1000), height: 100).width == Rows.narrowest)
+        #expect(Rows.size(of: CGSize(width: 100, height: 1000), height: 200).width == 150)
         #expect(Rows.size(of: CGSize(width: 5000, height: 100), height: 100).width == 200)
         #expect(Rows.size(of: nil, height: 100).width == 160)
     }

@@ -20,9 +20,9 @@ enum DockActions {
         for other in NSWorkspace.shared.runningApplications where other.activationPolicy == .regular && other.bundleIdentifier != app.id { other.hide() }
     }
 
-    static func forceQuit(_ app: NSRunningApplication, _ name: String) {
+    static func forceQuit(_ app: NSRunningApplication, _ name: String, asks: Bool = true) {
         Previews.shared.dismiss(nil)
-        if alert(String(format: text("Force “%@” to quit?"), name), text("Unsaved changes are lost."), [text("Cancel"), text("Force Quit")]) == .alertSecondButtonReturn { app.forceTerminate() }
+        if !asks || alert(String(format: text("Force “%@” to quit?"), name), text("Unsaved changes are lost."), [text("Cancel"), text("Force Quit")]) == .alertSecondButtonReturn { app.forceTerminate() }
     }
 
     static func reveal(_ entry: DockEntry) {

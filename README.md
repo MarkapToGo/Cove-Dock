@@ -22,36 +22,27 @@ Cove Dock takes the place of Apple's Dock while it runs, on every screen and wit
 <details>
 <summary>The same as text</summary>
 
-**On every window preview**
-
-- **Window buttons:** Close, minimize, full screen
-- **Close all windows:** With one click
-- **Quit or force quit:** When an app hangs
-- **Full size:** Rest on a picture to see it
-- **Drag it out:** And the window moves there
-- **Left, right or all:** In the menu of a right click
+- **Act right on the picture:** Close, minimize, full screen. The purple button ends an app that hangs.
+- **Look before you click:** Rest on a picture: the window shows in full size, where it really is.
+- **Drag a window out:** Drop its picture on any screen, and the window moves there.
+- **Folders open in place:** As a fan, a grid or a list, and closed as a folder or a stack.
+- **One on every screen:** Each screen has its own Dock. No more fetching it from another one.
+- **Left, right or all:** With a right click on a picture
 - **Swipe:** Up fills, down minimizes
 - **List of titles:** For apps with many windows
 - **Other desktops:** Their windows are there too
-
-**The Dock**
-
-- **Folders open in place:** As a fan, a grid or a list, and closed as a folder or a stack.
-- **One on every screen:** Each screen has its own Dock. No more fetching it from another one.
 - **Icons that grow:** As the pointer comes near
 - **Hides at the edge:** Comes out when you touch it
-- **Left, bottom or right:** Like Apple’s Dock
 - **Badges:** The red numbers of your apps
-- **Jumping icons:** While an app is starting
 - **Minimized windows:** As a small picture in the Dock
-- **Trash:** Drop files on it, empty it
-- **Sort by dragging:** Pull an icon out to remove it
-- **Recent apps:** If you want to see them
+- **Left, bottom or right:** Like Apple’s Dock
 - **Your settings:** Copied from Apple’s Dock
 - **A way back:** ⌥⌘D shows Apple’s Dock
-- **Two languages:** English and German
+- **Ten languages:** The same as Cove
 
 </details>
+
+Cove Dock follows the language of your Mac: English, German, Spanish, French, Italian, Brazilian Portuguese, Russian, Japanese, Korean or Simplified Chinese.
 
 ## Compared with Apple's Dock
 
@@ -98,7 +89,7 @@ You need macOS 26 or later. So far it is only tested on macOS 27 with Apple sili
 | Permission | What it is for |
 |:--|:--|
 | Screen Recording | The pictures of your windows. They stay on your Mac and are never saved. |
-| Accessibility | Closing, minimizing and moving windows, and minimized windows in the Dock. macOS 27 lists it as "Override System & App Protections". |
+| Accessibility | Closing, minimizing and moving windows, and minimized windows in the Dock. macOS 27 lists it as "System & App Protection Override". |
 
 > [!TIP]
 > Apple's Dock is only hidden. It comes back with your settings when you quit Cove Dock, and also if it crashes. If it ever stays away, press ⌥⌘D.

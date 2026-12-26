@@ -278,13 +278,13 @@ import Testing
         try await click(first.midX, first.midY)
         try await send(.rightMouseDown, first.midX, first.midY)
         // The buttons of the second window: 6 to the picture, 6 + 5 to the first button, 20 from one to the next.
-        for number in 0...2 { try await click(second.minX + 24 + CGFloat(number) * 20, second.minY + 24) }
+        for number in 0...3 { try await click(second.minX + 24 + CGFloat(number) * 20, second.minY + 24) }
         // The buttons of the app, from the right: 10 + 6 to the last one, 24 from one to the next.
         for number in 0...3 { try await click(width - 27 - CGFloat(number) * 24, 20) }
         try await send(.leftMouseDown, first.midX, first.midY)
         for step in 1...4 { try await send(.leftMouseDragged, first.midX, first.midY - CGFloat(step) * 40) }
         try await send(.leftMouseUp, first.midX, first.midY - 160)
-        #expect(told == ["1 show", "menu 1", "2 close", "2 shrink", "2 fill", "forceQuit", "quit", "hide", "closeAll", "drag 1", "drop 1"], "\(told)")
+        #expect(told == ["1 show", "menu 1", "2 close", "2 shrink", "2 fill", "forceQuit", "forceQuit", "quit", "hide", "closeAll", "drag 1", "drop 1"], "\(told)")
     }
 
     @Test func aShrunkWindowKeepsItsLastPicture() throws {

@@ -149,7 +149,7 @@ final class Previews {
         case .closeAll: for window in model?.windows ?? [] { Windows.shared.close(window) }
         case .hide: dismiss(entry); if running.isHidden { running.unhide(); running.activate(options: []) } else { running.hide() }
         case .quit: dismiss(entry); running.terminate()
-        case .forceQuit: dismiss(entry); DockActions.forceQuit(running, OpenApps.shared.name(of: .app(app)))
+        case .forceQuit: dismiss(entry); DockActions.forceQuit(running, OpenApps.shared.name(of: .app(app)), asks: !NSEvent.modifierFlags.contains(.option))
         }
     }
 
@@ -395,7 +395,7 @@ struct PreviewContent: View {
             if model.windows.count > 1, model.windows.contains(where: { $0.element != nil }) { button("xmark.square", text("Close All Windows"), .closeAll) }
             button("eye.slash", text("Hide or Show"), .hide)
             button("power", text("Quit"), .quit)
-            button("bolt.fill", text("Force Quit"), .forceQuit, .red)
+            button("bolt.fill", text("Force Quit. Hold ⌥ to skip the question."), .forceQuit, Color(red: 0.76, green: 0.48, blue: 1))
         }
     }
 
@@ -407,20 +407,21 @@ struct PreviewContent: View {
     }
 }
 
-/// The buttons of a window, in the colors macOS gives them.
+/// The buttons of a window, in the colors macOS gives them, and a purple one that ends the whole app.
 private struct WindowButtons: View {
     let model: PreviewModel, window: Windows.Item
 
     var body: some View {
         HStack(spacing: 6) {
-            button("xmark", Color(red: 1, green: 0.37, blue: 0.34), text("Close"), .close)
-            button("minus", Color(red: 1, green: 0.74, blue: 0.18), window.isShrunk ? text("Bring Back") : text("Minimize"), .shrink)
-            button("arrow.up.left.and.arrow.down.right", Color(red: 0.16, green: 0.78, blue: 0.25), text("Full Screen"), .fill)
+            button("xmark", Color(red: 1, green: 0.37, blue: 0.34), text("Close")) { model.act(window, .close) }
+            button("minus", Color(red: 1, green: 0.74, blue: 0.18), window.isShrunk ? text("Bring Back") : text("Minimize")) { model.act(window, .shrink) }
+            button("arrow.up.left.and.arrow.down.right", Color(red: 0.16, green: 0.78, blue: 0.25), text("Full Screen")) { model.act(window, .fill) }
+            button("bolt.fill", Color(red: 0.69, green: 0.36, blue: 0.96), text("Force Quit. Hold ⌥ to skip the question.")) { model.actOnApp(.forceQuit) }
         }
     }
 
-    private func button(_ sign: String, _ color: Color, _ title: String, _ deed: PreviewModel.Deed) -> some View {
-        Button { model.act(window, deed) } label: {
+    private func button(_ sign: String, _ color: Color, _ title: String, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) {
             Image(systemName: sign).font(.system(size: 7, weight: .bold)).foregroundStyle(.black.opacity(0.6)).frame(width: 14, height: 14).background(color, in: .circle).contentShape(.circle)
         }
         .buttonStyle(.plain).help(title).accessibilityLabel(title)

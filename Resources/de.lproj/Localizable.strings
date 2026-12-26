@@ -84,7 +84,7 @@
 "Show windows when pointing at an app" = "Fenster beim Zeigen auf eine App anzeigen";
 "Needs both permissions below. Without Screen Recording you see icons instead of pictures." = "Braucht beide Berechtigungen unten. Ohne Bildschirmaufnahme siehst du Symbole statt Bilder.";
 "Control of other apps" = "Steuern anderer Apps";
-"For shrunk windows in the Dock, and for the windows in the menu of an app. In Privacy & Security, open “Override System & App Protections”, click the plus and choose Cove Dock." = "Für abgelegte Fenster im Dock und für die Fenster im Menü einer App. Öffne in „Datenschutz & Sicherheit“ den Punkt „Umgehen von Schutzfunktionen für System und Apps“, klicke auf das Plus und wähle Cove Dock.";
+"For shrunk windows in the Dock, and for the windows in the menu of an app. In Privacy & Security, open “System & App Protection Override”, click the plus and choose Cove Dock." = "Für abgelegte Fenster im Dock und für die Fenster im Menü einer App. Öffne in „Datenschutz & Sicherheit“ den Punkt „Umgehen von Schutzfunktionen für System und Apps“, klicke auf das Plus und wähle Cove Dock.";
 "Size of the pictures" = "Größe der Bilder";
 "Medium" = "Mittel";
 "Show the window in full size when pointing at its picture" = "Fenster beim Zeigen auf sein Bild in voller Größe anzeigen";
@@ -103,3 +103,4 @@
 "Close Others" = "Andere schließen";
 "Close All Windows" = "Alle Fenster schließen";
 "Hide or Show" = "Aus- oder einblenden";
+"Force Quit. Hold ⌥ to skip the question." = "Sofort beenden. Mit ⌥ ohne Nachfrage.";

@@ -42,10 +42,17 @@ pre { font: 500 21px/1.500 "SF Mono", ui-monospace, Menlo, monospace }
 .dots { position: relative; width: 46px; height: 20px } .dots i { position: absolute; width: 20px; height: 20px; border-radius: 50%; box-shadow: 0 0 0 2.500px #1c1c1b }
 
 /* Cove Dock */
+.glass { position: absolute; background: #2c3640; border-radius: 24px; padding: 14px; box-shadow: 0 0 0 1.5px #ffffff2e, 0 16px 38px #0f253b70 } .glass.tiny { padding: 4px; border-radius: 14px }
+.title { display: flex; align-items: center; gap: 9px; font-weight: 650; font-size: 21px; padding: 0 6px 10px; white-space: nowrap } .title img { width: 27px; height: 27px } .title .count { color: #b9c2cb; font-weight: 500 }
+.app { margin-left: auto; display: flex; gap: 5px } .app span { width: 34px; height: 30px; border-radius: 9px; background: #ffffff1c; display: grid; place-items: center } .app img { height: 17px; width: auto }
+.cards { display: flex; gap: 6px } .card { border-radius: 14px; padding: 8px; display: grid; justify-items: center; gap: 7px; font-size: 18px; color: #dfe5ea; position: relative; white-space: nowrap } .card.over { background: #ffffff2e; color: #fff } .card > svg { border-radius: 8px; display: block }
+.card .lights { position: absolute; left: 15px; top: 15px; padding: 7px; border-radius: 99px; background: #0007 } .card .lights i { width: 26px; height: 26px; display: grid; place-items: center } .lights svg { width: 14px; height: 14px }
+.menu { position: absolute; background: #2b2b2a; border-radius: 15px; padding: 9px; box-shadow: 0 0 0 1px #ffffff2b, 0 16px 38px #0f253b70 } .menu .row { height: 40px } .menu hr { border: 0; border-top: 1px solid #ffffff26; margin: 6px 12px }
 .dock { position: absolute; display: flex; align-items: flex-end; gap: 11px; background: #2c3640d9; border-radius: 24px; padding: 11px 13px; box-shadow: 0 0 0 1.5px #ffffff38, 0 12px 30px #0f253b60 }
 .dock > * { width: 50px; height: 50px; border-radius: 13px; flex: none } .dock img { border-radius: 0 }
 .a { background: linear-gradient(#7fd3a4, #2f9a69) } .b { background: linear-gradient(#ffc46b, #ee8a2c) } .d { background: linear-gradient(#c5a7f5, #7f5bd0) } .e { background: linear-gradient(#ff9d94, #dd4c4c) } .f { background: linear-gradient(#f4f6f8, #c9d3dc) } .g { background: linear-gradient(#8ccdf8, #3a84d8) }
-.screen { position: absolute; border-radius: 14px; border: 7px solid #0c1116; overflow: hidden; background: #8fbbe0 } .screen > svg { position: absolute; inset: 0; width: 100%; height: 100% }
+.screen { position: absolute; border-radius: 14px; border: 7px solid #0c1116; overflow: hidden; background: #8fbbe0 } .screen > svg:not(.cursor) { position: absolute; inset: 0; width: 100%; height: 100% }
 section:not(.small):not(.wide) { height: 500px } .navy { color: #fff }
 .small h2 { grid-column: span 3; padding: 0 0 4px }
 .lights { display: flex; gap: 8px } .lights i { width: 20px; height: 20px; border-radius: 50% }
+.cursor { position: absolute; width: 34px; height: 44px; z-index: 9 }
