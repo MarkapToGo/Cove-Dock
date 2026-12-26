@@ -73,8 +73,8 @@ private struct SettingsView: View {
                 Button(text("Set Up Like Apple’s Dock")) { Choices.copyApple() }
             }
             Section(text("Permissions")) {
-                permission(text("Accessibility"), text("For shrunk windows in the Dock, and for the windows in the menu of an app."), system.seesWindows) { Windows.ask() }
-                permission(text("Screen Recording"), text("For small pictures of shrunk windows. Without it you see the icon of the app."), system.seesPictures) { CGRequestScreenCaptureAccess() }
+                permission(text("Accessibility"), text("For shrunk windows in the Dock, and for the windows in the menu of an app."), system.seesWindows) { Windows.ask(); openList("Privacy_Accessibility") }
+                permission(text("Screen Recording"), text("For small pictures of shrunk windows. Without it you see the icon of the app."), system.seesPictures) { CGRequestScreenCaptureAccess(); openList("Privacy_ScreenCapture") }
             }
         }
         .formStyle(.grouped).frame(width: 520, height: 690)
@@ -89,6 +89,11 @@ private struct SettingsView: View {
         LabeledContent(title) {
             Slider(value: value, in: Choices.sizes) { EmptyView() } minimumValueLabel: { Text(text("Small")).font(.caption) } maximumValueLabel: { Text(text("Large")).font(.caption) }.frame(width: 270)
         }
+    }
+
+    /// macOS asks only once for each app. After that, only its own list helps.
+    private func openList(_ name: String) {
+        if let list = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(name)") { NSWorkspace.shared.open(list) }
     }
 
     private func permission(_ title: String, _ why: String, _ isGiven: Bool, _ ask: @escaping () -> Void) -> some View {
