@@ -89,8 +89,8 @@ final class DockController {
             guard let self, !Task.isCancelled else { return }
             leaving = nil
             if view.isBusy { return leave(after: .milliseconds(300)) }
-            view.pointer = nil
             view.isShown = false
+            view.pointer = nil
         }
     }
 
@@ -101,7 +101,7 @@ final class DockController {
         wasNear = isNear
         let here = NSPoint(x: point.x - panel.frame.minX, y: point.y - panel.frame.minY)
         // As long as Apple's Dock also comes out at this edge, this one already does a little before it.
-        let edge: CGFloat = AppleDockKeeper.isHidden ? 2 : 5
+        let edge: CGFloat = AppleDockKeeper.isHidden ? 3 : 5
         let (away, along) = switch view.side {
         case .bottom: (point.y - screen.minY, point.x - screen.midX)
         case .left: (point.x - screen.minX, point.y - panel.frame.midY)
@@ -109,12 +109,12 @@ final class DockController {
         }
         let isAtEdge = NSMouseInRect(point, screen.insetBy(dx: -1, dy: -1), false) && away < edge && abs(along) < view.restingLength / 2
         let isInside = panel.isVisible && view.isShown && NSMouseInRect(point, screen, false) && view.contains(here)
-        if isInside || isAtEdge { show() } else if hides, view.isShown { leave(after: .milliseconds(250)) }
+        if isInside || isAtEdge { show() } else if hides, view.isShown { if view.isBusy { leave(after: .zero) } else { view.isShown = false } }
         // While something is carried out of the Dock, the window has to go on noticing it.
         let takes = isInside || view.isBusy && !view.isHeld
         if panel.ignoresMouseEvents == takes { panel.ignoresMouseEvents = !takes }
         view.grows = grows
-        view.pointer = isInside ? here : nil
+        view.pointer = isInside || isAtEdge ? here : nil
     }
 }
 

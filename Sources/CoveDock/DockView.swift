@@ -36,8 +36,14 @@ final class DockView: NSView {
     private var isStill = false, calm = 0
     private var last: CFTimeInterval = 0
     /// Both go smoothly from 0 to 1: how far the Dock is out, and how far the icons have grown.
-    private var out: CGFloat = 0, growth: CGFloat = 0
-    private var strength: CGFloat { growth * growth * (3 - 2 * growth) }
+    private var slide: CGFloat = 0, growth: CGFloat = 0
+    private var out: CGFloat { slide * slide * (3 - 2 * slide) }
+    private var strength: CGFloat { growth * growth * (3 - 2 * growth) * seen }
+    /// How far it slides away, and which part of it can be seen. In Apple's Dock the icons grow and the name appears exactly as much as that.
+    private var way: CGFloat { layout.thickness + margin + 80 }
+    private var seen: CGFloat { max(0, 1 - (1 - out) * way / (layout.thickness + margin + 9)) }
+    /// Where the pointer left it, because a Dock that slides away keeps its shape until it is gone.
+    private var trail: NSPoint?
     /// Kept while the icons shrink again after the pointer has left.
     private var lastPointer: CGFloat = 0
     private var grip: Grip?, holding: Task<Void, Never>?
@@ -55,7 +61,13 @@ final class DockView: NSView {
     var onHover: (DockEntry?, NSRect) -> Void = { _, _ in }
     private var hovered: DockEntry?
     private var named: (entry: DockEntry, name: String)?
-    var isShown = false { didSet { if isShown != oldValue { move() } } }
+    var isShown = false {
+        didSet {
+            guard isShown != oldValue else { return }
+            trail = isShown ? nil : pointer
+            move()
+        }
+    }
     /// Whether the icons grow under the pointer.
     var grows = true { didSet { if grows != oldValue { move() } } }
     /// An open folder keeps its Dock on screen.
@@ -77,7 +89,8 @@ final class DockView: NSView {
         rimHolder.wantsLayer = true
         rimHolder.layer?.mask = rimMask.layer
         rimHolder.addSubview(rim)
-        for view in [glass, rimHolder, icons, label] { addSubview(view) }
+        // The name lies behind the icons, or its glass would take on their colours.
+        for view in [glass, rimHolder, label, icons] { addSubview(view) }
         label.isHidden = true
         registerForDraggedTypes([.fileURL])
         setAccessibilityElement(true)
@@ -254,7 +267,7 @@ final class DockView: NSView {
         // Making a new link for every movement of the pointer is slow, so it waits a moment and then only pauses.
         if isStill {
             calm += 1
-            if calm > 20 { link.isPaused = true }
+            if calm > 6 { link.isPaused = true }
         } else {
             calm = 0
             advance(by: min(now - last, 0.05), at: now)
@@ -272,9 +285,15 @@ final class DockView: NSView {
         var isDragging = guest != nil
         var gone: Tile?
         if case .move(let tile, let isOut) = grip { isDragging = true; if isOut { gone = tile } }
-        approach(&out, isShown ? 1 : 0, 16)
+        // Sliding in and out takes Apple's Dock 0.41 seconds, with the same soft start and end both times.
+        let place: CGFloat = isShown ? 1 : 0
+        if slide != place {
+            let step = isCalm ? 1 : time / 0.41
+            slide = place > slide ? min(slide + step, 1) : max(slide - step, 0)
+            isMoving = true
+        }
         // Apple's icons take a tenth of a second to grow, softly at both ends.
-        let goal: CGFloat = (pointer != nil || menuTile != nil) && grows && !isDragging ? 1 : 0
+        let goal: CGFloat = (pointer ?? trail != nil || menuTile != nil) && grows && !isDragging ? 1 : 0
         if growth != goal {
             let step = isCalm ? 1 : time / 0.11
             growth = goal > growth ? min(growth + step, 1) : max(growth - step, 0)
@@ -293,6 +312,8 @@ final class DockView: NSView {
         if !isMoving {
             isStill = true
             if !isShown {
+                trail = nil
+                growth = 0
                 link?.invalidate()
                 link = nil
                 onHidden()
@@ -304,7 +325,7 @@ final class DockView: NSView {
     private func draw(_ now: CFTimeInterval, _ isCalm: Bool) -> Bool {
         places = layout.places(slots, presence: presence, pointer: lastPointer, strength: strength)
         guard let first = places.first, let end = places.last else { return false }
-        let bottom = margin - (1 - out) * (layout.thickness + margin + 4)
+        let bottom = margin - (1 - out) * way
         var isJumping = false
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -385,11 +406,12 @@ final class DockView: NSView {
             hovered = under?.entry
             onHover(hovered, under?.icon.frame ?? .zero)
         }
+        if label.alphaValue != seen { label.alphaValue = seen }
         if case .move(let tile, true) = grip {
             label.show(text("Remove"), at: NSPoint(x: tile.icon.frame.midX, y: tile.icon.frame.maxY + 4), side: .bottom, in: bounds)
             return
         }
-        guard grip == nil || dropTile != nil, menuTile == nil, !isHeld, out > 0.6, let tile = dropTile ?? pointer.flatMap(tile(at:)), !tile.entry.isSeparator else {
+        guard grip == nil || dropTile != nil, menuTile == nil, !isHeld, seen > 0, let tile = dropTile ?? (pointer ?? trail).flatMap(tile(at:)), !tile.entry.isSeparator else {
             if !label.isHidden { label.isHidden = true }
             named = nil
             return
@@ -469,7 +491,8 @@ final class DockView: NSView {
     func contains(_ point: NSPoint) -> Bool {
         let bar = glass.frame, here = along(point)
         guard let first = places.first, let end = places.last, away(point) >= 0 else { return false }
-        let top = side == .bottom ? bar.maxY : side == .left ? bar.maxX : bounds.width - bar.minX
+        // While it still slides in, it already counts as being there. A quick hand would otherwise send it away again.
+        let top = isShown ? margin + layout.thickness : side == .bottom ? bar.maxY : side == .left ? bar.maxX : bounds.width - bar.minX
         if away(point) <= top { return here >= first.start - layout.side && here <= end.end + layout.side }
         guard let index = places.firstIndex(where: { here >= $0.start && here < $0.end }) else { return false }
         return away(point) <= top - layout.thickness + layout.padding + places[index].size
@@ -660,8 +683,8 @@ final class DockView: NSView {
     }
 }
 
-/// The name above an icon: a dark bubble with a small tip, as in Apple's Dock.
-final class DockLabel: NSVisualEffectView {
+/// The name above an icon: a bubble of glass with a small tip, as in Apple's Dock.
+final class DockLabel: NSView {
     private let name = PlainText(labelWithString: "")
 
     /// Vibrancy and smoothing would make the letters bolder than in Apple's Dock.
@@ -672,22 +695,29 @@ final class DockLabel: NSVisualEffectView {
             super.draw(dirtyRect)
         }
     }
+
     private static let tip: CGFloat = 7
+    /// Glass has only round corners, so the tip is cut out of a second one.
+    private let bubble = DockGlass(isLabel: true), tipHolder = NSView(), tipGlass = DockGlass(isLabel: true), tipMask = CAShapeLayer()
     private var size = NSSize.zero
     /// For which bubble and which place of the tip the shape was drawn.
     private var drawn: (NSSize, NSPoint)?
 
     init() {
         super.init(frame: .zero)
-        material = .hudWindow
-        blendingMode = .behindWindow
-        state = .active
+        wantsLayer = true
+        bubble.cornerRadius = 12
+        tipGlass.cornerRadius = 0
+        tipGlass.isFlat = true
+        tipHolder.wantsLayer = true
+        tipHolder.layer?.mask = tipMask
+        tipHolder.addSubview(tipGlass)
         name.font = .systemFont(ofSize: 14)
         name.textColor = NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.88) : NSColor(white: 0, alpha: 0.85) }
         name.lineBreakMode = .byTruncatingTail
         name.cell?.usesSingleLineMode = true
         name.alignment = .center
-        addSubview(name)
+        for view in [bubble, tipHolder, name] { addSubview(view) }
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -701,44 +731,49 @@ final class DockLabel: NSVisualEffectView {
         }
         // Long names end with dots before they leave the screen or the window of the Dock.
         let room = switch side { case .bottom: min(area.width - 8, 600); case .left: area.width - point.x - tip - 4; case .right: point.x - tip - 4 }
-        let bubble = NSSize(width: max(min(ceil(size.width) + 25, room), 40), height: 25)
+        let body = NSSize(width: max(min(ceil(size.width) + 22, room), 40), height: 25)
         var frame = switch side {
-        case .bottom: NSRect(x: point.x - bubble.width / 2, y: point.y, width: bubble.width, height: bubble.height + tip)
-        case .left: NSRect(x: point.x, y: point.y - bubble.height / 2, width: bubble.width + tip, height: bubble.height)
-        case .right: NSRect(x: point.x - bubble.width - tip, y: point.y - bubble.height / 2, width: bubble.width + tip, height: bubble.height)
+        case .bottom: NSRect(x: point.x - body.width / 2, y: point.y, width: body.width, height: body.height + tip)
+        case .left: NSRect(x: point.x, y: point.y - body.height / 2, width: body.width + tip, height: body.height)
+        case .right: NSRect(x: point.x - body.width - tip, y: point.y - body.height / 2, width: body.width + tip, height: body.height)
         }
         if side == .bottom { frame.origin.x = min(max(frame.minX, 4), area.width - frame.width - 4) }
         // Whole points keep the letters sharp and the shape the same.
         frame.origin = NSPoint(x: frame.minX.rounded(), y: frame.minY.rounded())
         if isHidden { isHidden = false }
-        guard frame != self.frame || maskImage == nil else { return }
-        let inner = NSRect(x: side == .left ? tip : 0, y: side == .bottom ? tip : 0, width: bubble.width, height: bubble.height)
-        let end = NSPoint(x: (point.x - frame.minX).rounded(), y: (point.y - frame.minY).rounded())
+        defer { bubble.tune(); tipGlass.tune() }
+        guard frame != self.frame || drawn == nil else { return }
+        let inner = NSRect(x: side == .left ? tip : 0, y: side == .bottom ? tip : 0, width: body.width, height: body.height)
+        // At the edge of the screen the bubble stops and the tip goes on, but never past the round corner.
+        let end = switch side {
+        case .bottom: NSPoint(x: min(max((point.x - frame.minX).rounded(), 21), frame.width - 21), y: 0)
+        default: NSPoint(x: (point.x - frame.minX).rounded(), y: (body.height / 2).rounded(.down))
+        }
         self.frame = frame
         guard drawn == nil || drawn! != (frame.size, end) else { return }
         drawn = (frame.size, end)
-        name.frame = NSRect(x: inner.minX, y: inner.minY + ((inner.height - size.height) / 2).rounded(.down) + 1, width: inner.width, height: size.height).insetBy(dx: ceil(size.width) + 25 > room ? 10 : 0, dy: 0)
-        maskImage = NSImage(size: frame.size, flipped: false) { _ in
-            let path = NSBezierPath(roundedRect: inner, xRadius: inner.height / 2, yRadius: inner.height / 2)
-            // The tip flows out of the bubble and is round at its end.
-            func point(_ along: CGFloat, _ away: CGFloat) -> NSPoint {
-                switch side {
-                case .bottom: NSPoint(x: end.x + along, y: away)
-                case .left: NSPoint(x: away, y: end.y + along)
-                case .right: NSPoint(x: frame.width - away, y: end.y + along)
-                }
+        name.frame = NSRect(x: inner.minX, y: inner.minY + ((inner.height - size.height) / 2).rounded(.down), width: inner.width, height: size.height).insetBy(dx: ceil(size.width) + 22 > room ? 10 : 0, dy: 0)
+        bubble.frame = inner
+        tipHolder.frame = bounds
+        // Larger than the tip, because the edges of glass are lighter or darker.
+        tipGlass.frame = bounds.insetBy(dx: -20, dy: -20)
+        // The tip flows out of the bubble and is round at its end.
+        func spot(_ along: CGFloat, _ away: CGFloat) -> NSPoint {
+            switch side {
+            case .bottom: NSPoint(x: end.x + along, y: away)
+            case .left: NSPoint(x: away, y: end.y + along)
+            case .right: NSPoint(x: frame.width - away, y: end.y + along)
             }
-            path.move(to: point(-9, tip + 1))
-            path.line(to: point(-9, tip))
-            path.curve(to: point(-2.5, 1), controlPoint1: point(-6, tip), controlPoint2: point(-4, 2))
-            path.curve(to: point(2.5, 1), controlPoint1: point(-1, 0), controlPoint2: point(1, 0))
-            path.curve(to: point(9, tip), controlPoint1: point(4, 2), controlPoint2: point(6, tip))
-            path.line(to: point(9, tip + 1))
-            path.close()
-            NSColor.black.setFill()
-            path.windingRule = .nonZero
-            path.fill()
-            return true
         }
+        let path = CGMutablePath()
+        path.move(to: spot(-12, tip))
+        path.addCurve(to: spot(-2.5, 1), control1: spot(-7, tip), control2: spot(-5, 2.5))
+        path.addCurve(to: spot(2.5, 1), control1: spot(-1, 0), control2: spot(1, 0))
+        path.addCurve(to: spot(12, tip), control1: spot(5, 2.5), control2: spot(7, tip))
+        path.closeSubpath()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        tipMask.path = path
+        CATransaction.commit()
     }
 }

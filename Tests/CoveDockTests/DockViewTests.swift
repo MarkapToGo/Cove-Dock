@@ -405,6 +405,52 @@ import Testing
         #expect(clicked == view.tiles[0].entry)
     }
 
+    /// Filmed on Apple's Dock: how high its upper edge stands above the screen edge, and how long after the start.
+    @Test func slidesLikeApplesDock() {
+        let (view, _) = make()
+        view.isShown = false
+        run(view, 1)
+        func top() -> CGFloat { view.subviews.compactMap { $0 as? DockGlass }.first!.frame.maxY }
+        let films: [(Bool, [(Double, CGFloat)])] = [
+            (true, [(0.226, 22), (0.261, 43), (0.289, 58), (0.309, 67), (0.331, 76), (0.366, 89), (0.401, 95)]),
+            (false, [(0.027, 94), (0.047, 88), (0.082, 75), (0.117, 62), (0.152, 42), (0.187, 20)]),
+        ]
+        for (isShown, film) in films {
+            view.isShown = isShown
+            var time = 0.0
+            for (moment, height) in film {
+                while time < moment { view.advance(by: 0.001, at: CACurrentMediaTime()); time += 0.001 }
+                #expect(abs(top() - height) <= 4, "\(isShown ? "in" : "out") after \(moment): \(top()) instead of \(height)")
+            }
+            run(view, 1)
+        }
+    }
+
+    /// From the same film: the left end of the bar moves inwards by up to 59 points, together with the height that can still be seen.
+    @Test func iconsShrinkWhileItSlidesAway() {
+        let (view, _) = make()
+        run(view, 1)
+        func bar() -> NSRect { view.subviews.compactMap { $0 as? DockGlass }.first!.frame }
+        let small = bar().width
+        view.pointer = point(view, 4)
+        run(view, 1)
+        let large = bar().width
+        #expect(large > small + 40)
+        view.isShown = false
+        view.pointer = nil
+        var measured: [(CGFloat, CGFloat)] = []
+        for _ in 0..<400 { view.advance(by: 0.001, at: CACurrentMediaTime()); measured.append((bar().maxY, (bar().width - small) / (large - small))) }
+        for (height, growth) in [(86.0, 0.915), (73, 0.80), (56, 0.627), (41, 0.49)] as [(CGFloat, CGFloat)] {
+            let near = measured.min { abs($0.0 - height) < abs($1.0 - height) }!
+            #expect(abs(near.1 - growth) < 0.05, "at \(height): \(near.1) instead of \(growth)")
+        }
+        // The next time it comes out small and grows again.
+        run(view, 1)
+        view.isShown = true
+        run(view, 1)
+        #expect(abs(bar().width - small) <= 1)
+    }
+
     @Test func slidesAwayAndTellsWhenItIsGone() {
         let (view, _) = make()
         var isGone = false
