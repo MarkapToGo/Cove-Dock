@@ -1,7 +1,7 @@
 import AppKit
 
 /// The glass of Apple's Dock. macOS offers it to nobody else, so this is its clear glass with the colours, the blur
-/// and the bent edge measured on Apple's Dock: equal to one step of 255 on nine backgrounds.
+/// and the bent edge measured on Apple's Dock: equal to one step of 255 on nine backgrounds, in dark and light mode.
 /// If a later macOS builds its glass differently, the clear glass simply stays as it is.
 final class DockGlass: NSGlassEffectView {
     private static let name = "glassBackground", key = "filters.glassBackground."
@@ -25,34 +25,52 @@ final class DockGlass: NSGlassEffectView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        style = isDark && !isLabel ? .clear : .regular
-        isHidden = isRim && !isDark
         // The other style may bring layers of its own.
         found = nil
     }
 
+    /// The colours of a glass: how bright white and black come out, how colourful it is, its brightest value, and white laid over it.
+    private struct Look {
+        var white, black, saturation, brightest: Double
+        var veil: Double? = nil
+    }
+
+    /// Measured on Apple's Dock, on nine backgrounds.
+    private var look: Look? {
+        switch (isLabel, isRim, isDark) {
+        case (true, _, true): Look(white: 1.125, black: 0.12, saturation: 1.3, brightest: 0.59)
+        // In light mode macOS already draws the name as Apple's Dock does.
+        case (true, _, false): nil
+        case (_, true, true): Look(white: 0.948, black: 0.091, saturation: 1.636, brightest: 0.998, veil: 0.225)
+        case (_, true, false): Look(white: 1.16, black: 0.255, saturation: 1.8, brightest: 1.2, veil: 0.034)
+        case (_, false, true): Look(white: 0.875, black: 0, saturation: 1.25, brightest: 0.75, veil: 0.046)
+        case (_, false, false): Look(white: 0.901, black: 0.135, saturation: 1.276, brightest: 0.994, veil: 0.017)
+        }
+    }
+
     /// macOS sets its own values again when the size changes, so this is asked with every picture. It is quick when nothing changed.
     func tune() {
-        // Measured in dark mode. In light mode the normal glass of macOS is closer.
-        guard isDark else { return }
-        guard let layer = found ?? layer.flatMap(search) else { return }
+        guard let look, let layer = found ?? layer.flatMap(search) else { return }
         found = layer
         let height = bounds.height
-        var values: [(String, Double)] = isLabel ? [("inputFaceColorMatrixBlack", 0.12), ("inputFaceColorMatrixMaxLuma", 0.59), ("inputFaceColorMatrixMaxLumaSDR", 0.59)] : [
-            ("inputFaceColorMatrixWhite", isRim ? 0.948 : 0.875), ("inputFaceColorMatrixBlack", isRim ? 0.091 : 0), ("inputFaceColorMatrixSaturation", isRim ? 1.636 : 1.25),
-            ("inputFaceColorMatrixMaxLuma", isRim ? 0.998 : 0.75), ("inputFaceColorMatrixMaxLumaSDR", isRim ? 0.998 : 0.75), ("inputBlurRadius", 1),
-            ("inputInnerRefractionAmount", -0.38 * height), ("inputInnerRefractionHeight", 0.2 * height),
+        var values = [
+            ("inputFaceColorMatrixWhite", look.white), ("inputFaceColorMatrixBlack", look.black), ("inputFaceColorMatrixSaturation", look.saturation),
+            ("inputFaceColorMatrixMaxLuma", look.brightest), ("inputFaceColorMatrixMaxLumaSDR", look.brightest),
         ]
-        if isFlat { values += [("inputInnerRefractionAmount", 0), ("inputBlurRadius", 2)] }
+        if isFlat {
+            values += [("inputInnerRefractionAmount", 0), ("inputBlurRadius", 2)]
+        } else if !isLabel {
+            values += [("inputBlurRadius", 1), ("inputInnerRefractionAmount", -0.38 * height), ("inputInnerRefractionHeight", 0.2 * height)]
+        }
         for (name, value) in values {
             guard let now = layer.value(forKeyPath: Self.key + name) as? Double, abs(now - value) > 0.001 else { continue }
             layer.setValue(value, forKeyPath: Self.key + name)
-            if !isLabel { layer.setValue(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: isRim ? 0.225 : 0.046), forKeyPath: Self.key + "inputFaceColorMatrixFillColor") }
+            if let veil = look.veil { layer.setValue(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: veil), forKeyPath: Self.key + "inputFaceColorMatrixFillColor") }
         }
     }
 
     /// For the tests.
-    var isTuned: Bool { (found?.value(forKeyPath: Self.key + "inputFaceColorMatrixWhite") as? Double).map { abs($0 - (isRim ? 0.948 : 0.875)) < 0.001 } ?? false }
+    var isTuned: Bool { (found?.value(forKeyPath: Self.key + "inputFaceColorMatrixWhite") as? Double).map { abs($0 - (look?.white ?? $0)) < 0.001 } ?? false }
 
     /// Only a layer whose filter knows all the values that are set here.
     private func search(_ layer: CALayer) -> CALayer? {

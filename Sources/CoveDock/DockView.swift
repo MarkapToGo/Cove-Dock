@@ -215,9 +215,9 @@ final class DockView: NSView {
     /// Dots and lines make the dark glass lighter instead of covering it, and the light glass darker.
     private func color(_ tile: Tile) {
         let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        for (layer, light, dark) in [(tile.dot, 0.443, 0.6), (tile.icon, 0.224, 0.2)] where layer === tile.dot || tile.entry.isSeparator {
+        for (layer, light, dark) in [(tile.dot, 0.443, 0.52), (tile.icon, 0.224, 0.26)] where layer === tile.dot || tile.entry.isSeparator {
             layer.backgroundColor = isDark ? CGColor(gray: 1, alpha: light) : CGColor(gray: 0, alpha: dark)
-            layer.compositingFilter = isDark ? "plusL" : nil
+            layer.compositingFilter = isDark ? "plusL" : "plusD"
         }
     }
 
