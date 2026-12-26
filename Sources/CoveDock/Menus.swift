@@ -134,7 +134,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         TileMenu.fillDock(menu)
-        menu.addItem(actionItem(text("Hide Apple’s Dock"), isOn: AppleDockKeeper.isHidden) { AppleDockKeeper.isHidden ? AppleDockKeeper.restore() : AppleDockKeeper.hide() })
+        menu.addItem(actionItem(text("Hide Apple’s Dock"), isOn: AppleDockKeeper.isWanted) { AppleDockKeeper.isWanted.toggle() })
         menu.addItem(.separator())
         menu.addItem(actionItem(text("Quit")) { NSApp.terminate(nil) })
     }

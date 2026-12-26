@@ -12,7 +12,13 @@ enum AppleDockKeeper {
     static var isHidden: Bool { UserDefaults.standard.dictionary(forKey: before) != nil }
     static var wasHiding: Bool { (UserDefaults.standard.dictionary(forKey: before)?["autohide"] as? NSNumber)?.boolValue ?? false }
 
-    static func hide() {
+    /// The wish of the user stays when this Dock is closed, so Apple's is hidden again at the next start.
+    static var isWanted: Bool {
+        get { UserDefaults.standard.bool(forKey: "HidesApple") }
+        set { UserDefaults.standard.set(newValue, forKey: "HidesApple"); newValue ? hide() : restore() }
+    }
+
+    private static func hide() {
         if !isHidden {
             // Written down before anything changes, so that it can always be undone.
             var values: [String: Any] = [:]
@@ -21,6 +27,8 @@ enum AppleDockKeeper {
             UserDefaults.standard.synchronize()
         }
         guard startGuardian() else { return restore() }
+        // Already hidden, for example after a crash: then the Dock doesn't have to start again.
+        guard (CFPreferencesCopyAppValue("autohide-delay" as CFString, domain) as? NSNumber)?.doubleValue != 100_000 else { return }
         set("autohide", kCFBooleanTrue)
         set("autohide-delay", 100_000 as CFNumber)
         restartDock()
@@ -34,8 +42,8 @@ enum AppleDockKeeper {
         restartDock()
     }
 
-    /// After a start: if Apple's Dock is still hidden from last time, only the watching begins again.
-    static func resume() { if isHidden, !startGuardian() { restore() } }
+    /// At the start. Values written down last time stay the true ones, even if the Mac was switched off in between.
+    static func resume() { if isWanted { hide() } else { restore() } }
 
     private static func set(_ key: String, _ value: CFPropertyList?) {
         CFPreferencesSetAppValue(key as CFString, value, domain)

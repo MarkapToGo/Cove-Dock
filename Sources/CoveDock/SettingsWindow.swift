@@ -60,7 +60,7 @@ private struct SettingsView: View {
             }
             Section(text("Only in this Dock")) {
                 Toggle(text("On Every Screen"), isOn: $everyScreen)
-                Toggle(isOn: Binding { system.hidesApple } set: { $0 ? AppleDockKeeper.hide() : AppleDockKeeper.restore(); system.refresh() }) {
+                Toggle(isOn: Binding { system.hidesApple } set: { AppleDockKeeper.isWanted = $0; system.refresh() }) {
                     Text(text("Hide Apple’s Dock"))
                     Text(text("It comes back by itself when this Dock is closed or crashes. If it ever stays away, press ⌥⌘D."))
                 }
@@ -106,7 +106,7 @@ private final class SystemState: ObservableObject {
 
     func refresh() {
         effect = AppleDockKeeper.effect
-        hidesApple = AppleDockKeeper.isHidden
+        hidesApple = AppleDockKeeper.isWanted
         opensAtLogin = SMAppService.mainApp.status == .enabled
         seesWindows = Windows.isAllowed
         seesPictures = Windows.maySeePictures
