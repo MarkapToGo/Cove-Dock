@@ -111,7 +111,7 @@ final class OpenApps: NSObject {
     /// Kept, because reading an icon takes far longer than drawing it.
     func icon(of entry: DockEntry) -> NSImage? {
         switch entry {
-        case .app(let app): return icon(app.path)
+        case .app(let app): return app.id == CalendarIcon.id ? calendar(app) : icon(app.path)
         case .folder(let path): return icon(path)
         case .window(let window): return icon(window.app.path)
         case .trash:
@@ -119,6 +119,15 @@ final class OpenApps: NSObject {
             return NSImage(named: isFull ? NSImage.trashFullName : NSImage.trashEmptyName)
         case .separator: return nil
         }
+    }
+
+    /// Drawn once a day.
+    private func calendar(_ app: DockApp) -> NSImage {
+        let day = Calendar.current.startOfDay(for: .now), key = "calendar \(day.timeIntervalSince1970)"
+        if let icon = icons[key] { return icon }
+        let icon = CalendarIcon.draw(on: icon(app.path))
+        icons[key] = icon
+        return icon
     }
 
     private func icon(_ path: String) -> NSImage {

@@ -7,7 +7,7 @@ import ScreenCaptureKit
 final class Windows {
     static let shared = Windows()
 
-    struct Item { var title: String, isShrunk: Bool, isFront: Bool, element: AXUIElement }
+    struct Item { var id: Int, title: String, isShrunk: Bool, isFront: Bool, element: AXUIElement }
 
     private(set) var shrunk: [DockWindow] = []
     private(set) var pictures: [Int: NSImage] = [:]
@@ -99,6 +99,12 @@ final class Windows {
         update()
     }
 
+    func close(_ item: Item) {
+        guard let button = Self.value(item.element, "AXCloseButton") else { return }
+        AXUIElementPerformAction(button as! AXUIElement, "AXPress" as CFString)
+        update()
+    }
+
     private func raise(_ element: AXUIElement, _ app: DockApp) {
         AXUIElementPerformAction(element, "AXRaise" as CFString)
         OpenApps.shared.running(app)?.activate(options: [])
@@ -110,18 +116,25 @@ final class Windows {
 
     private func takePictures(_ windows: [DockWindow]) async {
         guard Self.maySeePictures, let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false) else { return }
-        for window in windows {
-            guard let source = content.windows.first(where: { Int($0.windowID) == window.id }), source.frame.width > 1 else { continue }
-            let options = SCStreamConfiguration()
-            let scale = min(1, 512 / max(source.frame.width, source.frame.height))
-            options.width = Int(source.frame.width * scale)
-            options.height = Int(source.frame.height * scale)
-            options.showsCursor = false
-            options.ignoreShadowsSingleWindow = true
-            guard let picture = try? await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: source), configuration: options) else { continue }
-            pictures[window.id] = NSImage(cgImage: picture, size: NSSize(width: picture.width, height: picture.height))
-        }
+        for window in windows { if let picture = await Self.picture(of: window.id, in: content) { pictures[window.id] = picture } }
         NotificationCenter.default.post(name: .picturesChanged, object: nil)
+    }
+
+    func picture(of item: Item) async -> NSImage? {
+        guard item.id != 0, Self.maySeePictures, let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false) else { return nil }
+        return await Self.picture(of: item.id, in: content)
+    }
+
+    private static func picture(of id: Int, in content: SCShareableContent) async -> NSImage? {
+        guard let source = content.windows.first(where: { Int($0.windowID) == id }), source.frame.width > 1 else { return nil }
+        let options = SCStreamConfiguration()
+        let scale = min(1, 512 / max(source.frame.width, source.frame.height))
+        options.width = Int(source.frame.width * scale)
+        options.height = Int(source.frame.height * scale)
+        options.showsCursor = false
+        options.ignoreShadowsSingleWindow = true
+        guard let picture = try? await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: source), configuration: options) else { return nil }
+        return NSImage(cgImage: picture, size: NSSize(width: picture.width, height: picture.height))
     }
 
     // MARK: For the menu of an app
@@ -132,7 +145,9 @@ final class Windows {
         let front = Self.value(element, "AXMainWindow")
         return (Self.value(element, "AXWindows") as? [AXUIElement] ?? []).compactMap { window in
             guard let title = Self.value(window, "AXTitle") as? String, !title.isEmpty, Self.value(window, "AXSubrole") as? String == "AXStandardWindow" else { return nil }
-            return Item(title: title, isShrunk: Self.value(window, "AXMinimized") as? Bool == true, isFront: app.isActive && front.map { CFEqual($0, window) } == true, element: window)
+            var id: CGWindowID = 0
+            if let number = Self.number { _ = number(window, &id) }
+            return Item(id: Int(id), title: title, isShrunk: Self.value(window, "AXMinimized") as? Bool == true, isFront: app.isActive && front.map { CFEqual($0, window) } == true, element: window)
         }
     }
 

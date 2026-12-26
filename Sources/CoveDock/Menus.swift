@@ -71,6 +71,7 @@ enum TileMenu {
             actionItem(text("Keep in Dock"), isOn: isKept) {
                 if isKept { Choices.kept.removeAll { $0.id == app.id } } else { Choices.kept.append(app) }
             },
+            actionItem(text("Open at Login"), isOn: LoginItems.shared.contains(app)) { LoginItems.shared.toggle(app) },
             actionItem(text("Show in Cove")) { DockActions.reveal(.app(app)) },
         ]))
         menu.addItem(.separator())

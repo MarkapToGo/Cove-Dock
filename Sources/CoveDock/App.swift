@@ -27,7 +27,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         center.addObserver(self, selector: #selector(refresh), name: .dockChanged, object: nil)
         center.addObserver(self, selector: #selector(refresh), name: .picturesChanged, object: nil)
         center.addObserver(self, selector: #selector(asked), name: .appAsks, object: nil)
+        center.addObserver(self, selector: #selector(newDay), name: .NSCalendarDayChanged, object: nil)
         AppleDockKeeper.resume()
+        LoginItems.shared.refresh()
         OpenApps.shared.start()
         Signals.shared.start()
         build()
@@ -66,6 +68,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// An app that asks for attention jumps, so a hidden Dock comes out for that.
     @objc private func asked() { for dock in docks { dock.peek(.milliseconds(2300)) } }
+
+    /// macOS may tell this from another thread.
+    @objc private nonisolated func newDay() { Task { @MainActor in for dock in self.docks { dock.view.newDay() } } }
 
     @objc private func refresh() { for dock in docks { dock.refresh() } }
 }

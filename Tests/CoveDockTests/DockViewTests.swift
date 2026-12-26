@@ -137,6 +137,67 @@ import Testing
         }
     }
 
+    @Test func calendarShowsTheDate() throws {
+        let icon = NSWorkspace.shared.icon(forFile: "/System/Applications/Calendar.app")
+        func picture(_ day: Double) -> Data? { CalendarIcon.draw(on: icon, date: Date(timeIntervalSince1970: 1_798_286_400 + day * 86_400), locale: Locale(identifier: "de_DE")).tiffRepresentation }
+        #expect(picture(0) != picture(1) && picture(0) == picture(0))
+        guard let folder = ProcessInfo.processInfo.environment["DOCK_PICTURE"], let data = picture(0) else { return }
+        try NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])?.write(to: URL(filePath: folder + "/calendar.png"))
+    }
+
+    @Test func namesCannotBreakOutOfAScript() {
+        #expect(LoginItems.quoted("/A \"b\" \\ c.app") == "\"/A \\\"b\\\" \\\\ c.app\"")
+    }
+
+    @Test func menusHaveApplesEntries() {
+        func titles(_ entry: DockEntry) -> [String] { TileMenu.make(entry).items.filter { !$0.isSeparatorItem }.map(\.title) }
+        #expect(titles(entries[0]) == [text("Options"), text("Open")])
+        #expect(titles(.trash) == [text("Open"), text("Empty Trash …")])
+        #expect(titles(.separator(1)).count == 4)
+        let folder = titles(.folder("/Applications"))
+        #expect(folder.contains(text("Date Added")) && folder.contains(text("Fan")) && folder.contains(text("Options")))
+        let options = TileMenu.make(entries[0]).items[0].submenu?.items.map(\.title)
+        #expect(options == [text("Keep in Dock"), text("Open at Login"), text("Show in Cove")])
+    }
+
+    @Test func pointingAtAnIconIsToldOnce() {
+        let (view, _) = make()
+        var told: [DockEntry?] = []
+        view.onHover = { entry, _ in told.append(entry) }
+        view.pointer = point(view, 1)
+        run(view, 1)
+        view.pointer = nil
+        run(view, 1)
+        #expect(told == [entries[1], nil])
+    }
+
+    @Test func droppedFilesLandInTheFolder() async throws {
+        let files = FileManager.default, root = files.temporaryDirectory.appending(path: "CoveDockDrop-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let goal = root.appending(path: "Goal", directoryHint: .isDirectory)
+        try files.createDirectory(at: goal, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: root) }
+        let moved = root.appending(path: "moved.txt"), copied = root.appending(path: "copied.txt")
+        for file in [moved, copied] { try Data(file.lastPathComponent.utf8).write(to: file) }
+        DockActions.dropped([moved], .folder(goal.path), .move)
+        DockActions.dropped([copied], .folder(goal.path), .copy)
+        for _ in 0..<40 where (try? files.contentsOfDirectory(atPath: goal.path).count) != 2 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(try String(contentsOf: goal.appending(path: "moved.txt"), encoding: .utf8) == "moved.txt")
+        #expect(try String(contentsOf: goal.appending(path: "copied.txt"), encoding: .utf8) == "copied.txt")
+        #expect(!files.fileExists(atPath: moved.path) && files.fileExists(atPath: copied.path))
+    }
+
+    @Test func previewsFitTheirWindows() throws {
+        let app = DockApp(id: "com.apple.Notes", path: "/System/Applications/Notes.app"), element = AXUIElementCreateSystemWide()
+        let windows = [(1, "Einkaufsliste", false), (2, "Ein sehr langer Titel für ein kleines Fenster", true)].map { Windows.Item(id: $0.0, title: $0.1, isShrunk: $0.2, isFront: false, element: element) }
+        let host = NSHostingView(rootView: PreviewContent(app: app, windows: windows, pictures: WindowPictures(), isUpright: false) { _, _ in })
+        #expect(abs(host.fittingSize.width - 414) < 2 && host.fittingSize.height < 190)
+        guard let folder = ProcessInfo.processInfo.environment["DOCK_PICTURE"] else { return }
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        try picture(window, folder, "previews")
+    }
+
     @Test func slidesAwayAndTellsWhenItIsGone() {
         let (view, _) = make()
         var isGone = false

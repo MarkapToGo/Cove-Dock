@@ -9,9 +9,13 @@ It copies Apple's Dock: look, settings, three positions, growing icons, hiding, 
 - `Sources/DockCore`: order and places of the icons, Apple's settings, moving files without replacing any
 - `Sources/CoveDock`: the app. `AppleDockKeeper` hides Apple's Dock, and a second process brings it back if this one ends. If it ever stays away: ⌥⌘D
 
+## Only here
+
+- Pictures of an app's windows when pointing at it (off by default)
+- One Dock on every screen
+
 ## Not like Apple's
 
 - Menu entries that apps make only for Apple's Dock. Windows and "New Window" are there instead
-- Icons that apps draw live, such as the date of Calendar
-- "Open at Login" in the menu of other apps
+- Icons that apps draw live, except the date of Calendar
 - Without hiding, zoomed windows go behind the Dock: macOS keeps space only for its own

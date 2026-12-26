@@ -82,3 +82,6 @@
 "Unsaved changes are lost." = "Nicht gesicherte Änderungen gehen verloren.";
 "View content as" = "Inhalt anzeigen als";
 "“%@” already exists in “%@”." = "„%@“ gibt es in „%@“ schon.";
+"Open at Login" = "Bei der Anmeldung öffnen";
+"Show windows when pointing at an app" = "Fenster beim Zeigen auf eine App anzeigen";
+"Needs both permissions below. Without Screen Recording you see icons instead of pictures." = "Braucht beide Berechtigungen unten. Ohne Bildschirmaufnahme siehst du Symbole statt Bilder.";

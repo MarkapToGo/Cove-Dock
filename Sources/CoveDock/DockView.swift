@@ -43,6 +43,9 @@ final class DockView: NSView {
     var onClick: (DockEntry, NSEvent.ModifierFlags, NSRect) -> Void = { _, _, _ in }
     var onChange: (_ moved: DockEntry, _ entries: [DockEntry], _ isRemoved: Bool) -> Void = { _, _, _ in }
     var onDrop: ([URL], DockEntry, NSDragOperation) -> Void = { _, _, _ in }
+    /// The icon under the pointer, or nil while something else goes on.
+    var onHover: (DockEntry?, NSRect) -> Void = { _, _ in }
+    private var hovered: DockEntry?
     var isShown = false { didSet { if isShown != oldValue { move() } } }
     /// An open folder keeps its Dock on screen.
     var isHeld = false
@@ -74,7 +77,7 @@ final class DockView: NSView {
         self.side = side
         chosen = layout
         fit()
-        for tile in tiles { dress(tile) }
+        for tile in tiles { if !tile.entry.isSeparator { drawIcon(tile) }; dress(tile) }
         move()
     }
 
@@ -159,10 +162,7 @@ final class DockView: NSView {
         if entry.isSeparator {
             tile.icon.backgroundColor = NSColor(white: 1, alpha: 0.28).cgColor
         } else {
-            // Large enough for the grown icon, so that it stays sharp.
-            let image = OpenApps.shared.icon(of: entry)?.copy() as? NSImage
-            image?.size = NSSize(width: max(chosen.largest, 64), height: max(chosen.largest, 64))
-            tile.icon.contents = image?.layerContents(forContentsScale: 2)
+            drawIcon(tile)
             tile.icon.contentsGravity = .resizeAspect
             tile.icon.minificationFilter = .trilinear
         }
@@ -180,6 +180,16 @@ final class DockView: NSView {
         for layer in tile.layers { icons.layer?.addSublayer(layer) }
         return tile
     }
+
+    /// Large enough for the grown icon, so that it stays sharp.
+    private func drawIcon(_ tile: Tile) {
+        let image = OpenApps.shared.icon(of: tile.entry)?.copy() as? NSImage
+        image?.size = NSSize(width: max(chosen.largest, 64), height: max(chosen.largest, 64))
+        tile.icon.contents = image?.layerContents(forContentsScale: 2)
+    }
+
+    /// At midnight Calendar gets a new date.
+    func newDay() { for tile in tiles where tile.entry.app?.id == CalendarIcon.id { drawIcon(tile) } }
 
     private func restingMiddles() -> [ObjectIdentifier: CGFloat] {
         Dictionary(uniqueKeysWithValues: zip(tiles, layout.resting(slots, presence: presence)).map { (ObjectIdentifier($0), $1.middle) })
@@ -300,6 +310,11 @@ final class DockView: NSView {
     }
 
     private func placeLabel(_ bottom: CGFloat) {
+        let under = grip == nil && dropTile == nil && guest == nil && menuTile == nil && out > 0.6 ? pointer.flatMap(tile(at:)) : nil
+        if under?.entry != hovered {
+            hovered = under?.entry
+            onHover(hovered, under?.icon.frame ?? .zero)
+        }
         if case .move(let tile, true) = grip {
             label.show(text("Remove"), at: NSPoint(x: tile.icon.frame.midX, y: tile.icon.frame.maxY + 4), side: .bottom, in: bounds)
             return
@@ -407,6 +422,8 @@ final class DockView: NSView {
 
     private func showMenu(_ tile: Tile) {
         holding?.cancel()
+        FolderPanel.shared.close()
+        Previews.shared.dismiss(tile.entry)
         menuTile = tile
         label.isHidden = true
         move()

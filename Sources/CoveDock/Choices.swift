@@ -5,7 +5,7 @@ import DockCore
 enum Choices {
     /// The names under which the choices are stored. The settings window uses them too.
     static let tileKey = "Tile", largestKey = "Largest", growsKey = "Grows", sideKey = "Side", hidesKey = "Hides", jumpsKey = "Jumps", dotsKey = "Dots"
-    static let recentKey = "Recent", everyScreenKey = "EveryScreen", intoAppKey = "MinimizesIntoApp"
+    static let recentKey = "Recent", everyScreenKey = "EveryScreen", intoAppKey = "MinimizesIntoApp", previewsKey = "Previews"
     static let sizes: ClosedRange<Double> = 16...128
 
     private static var store: UserDefaults { .standard }

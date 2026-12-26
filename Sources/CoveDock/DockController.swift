@@ -25,6 +25,7 @@ final class DockController {
         panel.contentView = view
         view.onHidden = { [weak self] in self?.panel.orderOut(nil) }
         view.onClick = { [weak self] entry, keys, icon in if let self { DockActions.click(entry, keys, icon: panel.convertToScreen(icon), dock: self) } }
+        view.onHover = { [weak self] entry, icon in if let self { Previews.shared.hover(entry, icon: panel.convertToScreen(icon), dock: self) } }
         view.onChange = DockActions.changed
         view.onDrop = DockActions.dropped
         apply()
@@ -97,7 +98,7 @@ final class DockController {
         let isInside = panel.isVisible && view.isShown && NSMouseInRect(point, screen, false) && view.contains(here)
         if isInside || isAtEdge { show() } else if Choices.isOn(Choices.hidesKey), view.isShown { leave(after: .milliseconds(250)) }
         // While something is carried out of the Dock, the window has to go on noticing it.
-        let takes = isInside || view.isBusy
+        let takes = isInside || view.isBusy && !view.isHeld
         if panel.ignoresMouseEvents == takes { panel.ignoresMouseEvents = !takes }
         view.pointer = isInside ? here : nil
     }

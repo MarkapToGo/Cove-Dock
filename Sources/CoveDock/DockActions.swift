@@ -4,6 +4,8 @@ import DockCore
 /// What happens after something was clicked, moved or dropped in the Dock.
 enum DockActions {
     static func click(_ entry: DockEntry, _ keys: NSEvent.ModifierFlags, icon: NSRect, dock: DockController) {
+        Previews.shared.dismiss(entry)
+        if case .folder = entry, !keys.contains(.command) {} else { FolderPanel.shared.close() }
         // Command shows where something is, as in Apple's Dock.
         if keys.contains(.command), !keys.contains(.option) { return reveal(entry) }
         if case .folder(let path) = entry { return FolderPanel.shared.toggle(path, icon: icon, dock: dock) }

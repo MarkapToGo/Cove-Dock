@@ -82,3 +82,6 @@
 "Unsaved changes are lost." = "Unsaved changes are lost.";
 "View content as" = "View content as";
 "“%@” already exists in “%@”." = "“%@” already exists in “%@”.";
+"Open at Login" = "Open at Login";
+"Show windows when pointing at an app" = "Show windows when pointing at an app";
+"Needs both permissions below. Without Screen Recording you see icons instead of pictures." = "Needs both permissions below. Without Screen Recording you see icons instead of pictures.";
