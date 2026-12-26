@@ -33,6 +33,16 @@ struct LayoutTests {
         }
     }
 
+    /// Apple's Dock on a screen 1080 high with a menu bar of 30: icons of 128 or 90 become 75, and the Dock 923 long.
+    @Test(arguments: [128.0, 90]) func shrinksLikeApplesDock(tile: Double) {
+        let slots = Array(repeating: DockLayout.Slot.icon, count: 10) + [.separator, .icon]
+        let layout = DockLayout(tile: tile, largest: 128).fitting(slots, in: 1050 - 120)
+        #expect(layout.tile == 75)
+        #expect(abs(layout.length(of: slots) - 923) <= 2)
+        // Where there is room nothing shrinks.
+        #expect(DockLayout(tile: 70, largest: 128).fitting(slots, in: 2560 - 120).tile == 70)
+    }
+
     /// Filmed on Apple's Dock with eleven apps and the Trash, 70 large, growing to 100: pointer, left end, right end, middles of the apps.
     @Test(arguments: [
         (0.0, -529.0, 528.0, [-482, -408, -334, -257.5, -171.5, -74, 29, 129, 220.5, 300, 374]),

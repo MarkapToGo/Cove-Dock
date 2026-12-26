@@ -34,6 +34,9 @@ final class DockGlass: NSGlassEffectView {
         }
     }
 
+    /// For the tests.
+    var isTuned: Bool { (found?.value(forKeyPath: Self.key + "inputFaceColorMatrixWhite") as? Double).map { abs($0 - (isRim ? 0.948 : 0.875)) < 0.001 } ?? false }
+
     /// Only a layer whose filter knows all the values that are set here.
     private func search(_ layer: CALayer) -> CALayer? {
         for case let filter as NSObject in layer.filters ?? [] where filter.responds(to: Selector(("inputKeys"))) {

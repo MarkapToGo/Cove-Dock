@@ -228,6 +228,21 @@ import Testing
             try tool.run()
             tool.waitUntilExit()
         }
+        // Sweeping over it for four seconds: how much work it is, and whether the glass keeps its values.
+        let glass = view.subviews.compactMap { $0 as? DockGlass }.first
+        var used = rusage(), wrong = 0, count = 0
+        getrusage(RUSAGE_SELF, &used)
+        let before = Double(used.ru_utime.tv_sec + used.ru_stime.tv_sec) + Double(used.ru_utime.tv_usec + used.ru_stime.tv_usec) / 1e6, start = Date.now
+        while Date.now < start + 4 {
+            view.pointer = NSPoint(x: view.bounds.midX + 450 * sin(-start.timeIntervalSinceNow * 2), y: 51)
+            RunLoop.main.run(until: .now + 0.008)
+            count += 1
+            if glass?.isTuned != true { wrong += 1 }
+        }
+        getrusage(RUSAGE_SELF, &used)
+        let after = Double(used.ru_utime.tv_sec + used.ru_stime.tv_sec) + Double(used.ru_utime.tv_usec + used.ru_stime.tv_usec) / 1e6
+        print("SWEEP \(Int((after - before) / 4 * 100)) % CPU, glass wrong in \(wrong) of \(count) pictures")
+        #expect(wrong == 0)
     }
 
     @Test func slidesAwayAndTellsWhenItIsGone() {
