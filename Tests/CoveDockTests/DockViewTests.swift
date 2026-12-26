@@ -161,6 +161,19 @@ import Testing
         #expect(options == [text("Keep in Dock"), text("Open at Login"), text("Show in Cove")])
     }
 
+    /// A preview is placed above the icon as large as it gets, not as large as it is when the pointer arrives.
+    @Test func thePlaceForPreviewsIsAboveTheGrownIcon() throws {
+        let (view, _) = make()
+        view.grows = true
+        var told = NSRect.zero
+        view.onHover = { entry, icon in if entry != nil { told = icon } }
+        view.pointer = point(view, 1)
+        run(view, 1)
+        let icons = (view.layer?.sublayers ?? []).flatMap { [$0] + ($0.sublayers ?? []) }.filter { $0.contents != nil }
+        #expect(told.height > 0)
+        #expect(icons.allSatisfy { $0.frame.height > told.height + 1 || $0.frame.maxY <= told.maxY + 1 })
+    }
+
     /// The first file covers most of the stack, the others show above it.
     @Test func aStackShowsItsFirstFileInFront() throws {
         func plain(_ color: NSColor) -> NSImage { NSImage(size: NSSize(width: 64, height: 64), flipped: false) { color.setFill(); $0.fill(); return true } }

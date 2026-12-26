@@ -385,11 +385,21 @@ final class DockView: NSView {
         tile.number.frame = NSRect(x: 0, y: (height - size * 1.2) / 2, width: width, height: size * 1.2)
     }
 
+    /// The room an icon takes once it is out and has grown, so that nothing above it is ever in its way.
+    private func fullSize(_ icon: NSRect) -> NSRect {
+        let depth = grows ? layout.largest : layout.tile, edge = margin + layout.padding
+        return switch side {
+        case .bottom: NSRect(x: icon.minX, y: edge, width: icon.width, height: depth)
+        case .left: NSRect(x: edge, y: icon.minY, width: depth, height: icon.height)
+        case .right: NSRect(x: bounds.width - edge - depth, y: icon.minY, width: depth, height: icon.height)
+        }
+    }
+
     private func placeLabel(_ bottom: CGFloat) {
         let under = grip == nil && dropTile == nil && guest == nil && menuTile == nil && out > 0.6 ? pointer.flatMap(tile(at:)) : nil
         if under?.entry != hovered {
             hovered = under?.entry
-            onHover(hovered, under?.icon.frame ?? .zero)
+            onHover(hovered, under.map { fullSize($0.icon.frame) } ?? .zero)
         }
         if label.alphaValue != seen { label.alphaValue = seen }
         if case .move(let tile, true) = grip {
