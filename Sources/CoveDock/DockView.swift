@@ -549,8 +549,14 @@ final class DockView: NSView {
 final class DockLabel: NSVisualEffectView {
     private let name = PlainText(labelWithString: "")
 
-    /// Vibrancy would make the letters bolder than in Apple's Dock.
-    private final class PlainText: NSTextField { override var allowsVibrancy: Bool { false } }
+    /// Vibrancy and smoothing would make the letters bolder than in Apple's Dock.
+    private final class PlainText: NSTextField {
+        override var allowsVibrancy: Bool { false }
+        override func draw(_ dirtyRect: NSRect) {
+            NSGraphicsContext.current?.cgContext.setShouldSmoothFonts(false)
+            super.draw(dirtyRect)
+        }
+    }
     private static let tip: CGFloat = 7
 
     init() {
@@ -571,7 +577,7 @@ final class DockLabel: NSVisualEffectView {
         let tip = Self.tip
         if name.stringValue != title { name.stringValue = title }
         let size = name.intrinsicContentSize
-        let bubble = NSSize(width: ceil(size.width) + 26, height: 25)
+        let bubble = NSSize(width: ceil(size.width) + 25, height: 25)
         var frame = switch side {
         case .bottom: NSRect(x: point.x - bubble.width / 2, y: point.y, width: bubble.width, height: bubble.height + tip)
         case .left: NSRect(x: point.x, y: point.y - bubble.height / 2, width: bubble.width + tip, height: bubble.height)
@@ -583,7 +589,7 @@ final class DockLabel: NSVisualEffectView {
         let inner = NSRect(x: side == .left ? tip : 0, y: side == .bottom ? tip : 0, width: bubble.width, height: bubble.height)
         let end = NSPoint(x: point.x - frame.minX, y: point.y - frame.minY)
         self.frame = frame
-        name.frame = NSRect(x: inner.minX, y: inner.minY + (inner.height - size.height) / 2, width: inner.width, height: size.height)
+        name.frame = NSRect(x: inner.minX, y: inner.minY + ((inner.height - size.height) / 2).rounded(.down) + 1, width: inner.width, height: size.height)
         maskImage = NSImage(size: frame.size, flipped: false) { _ in
             let path = NSBezierPath(roundedRect: inner, xRadius: inner.height / 2, yRadius: inner.height / 2)
             // The tip flows out of the bubble and is round at its end.
