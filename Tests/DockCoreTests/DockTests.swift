@@ -109,3 +109,33 @@ struct EntryTests {
         #expect(AppleDock([:]).tile == 48)
     }
 }
+
+/// Three screens side by side, of different sizes, and others above each other.
+struct EdgeTests {
+    private let beside = [CGRect(x: 0, y: 0, width: 2560, height: 1440), CGRect(x: 2560, y: -175, width: 1080, height: 1920), CGRect(x: -1920, y: 121, width: 1920, height: 1080)]
+
+    @Test func theLowerEdgeIsFreeOnScreensBesideEachOther() {
+        #expect(Edges.standing(beside, at: .bottom, onAll: true) == [0, 1, 2])
+        #expect(Edges.standing(beside, at: .bottom, onAll: false) == [0])
+    }
+
+    @Test func neverBetweenTwoScreens() {
+        #expect(Edges.standing(beside, at: .left, onAll: true) == [2])
+        #expect(Edges.standing(beside, at: .right, onAll: true) == [1])
+        // Apple's Dock also goes to the outermost screen.
+        #expect(Edges.standing(beside, at: .left, onAll: false) == [2])
+        #expect(Edges.standing(beside, at: .right, onAll: false) == [1])
+        let above = [CGRect(x: 0, y: 0, width: 1920, height: 1080), CGRect(x: 200, y: -900, width: 1440, height: 900)]
+        #expect(Edges.standing(above, at: .bottom, onAll: true) == [1])
+        #expect(Edges.standing(above, at: .bottom, onAll: false) == [1])
+        #expect(Edges.standing(above, at: .left, onAll: true) == [0, 1])
+    }
+
+    @Test func thereIsAlwaysOneButNeverOneWithoutAScreen() {
+        #expect(Edges.standing([], at: .bottom, onAll: true).isEmpty)
+        for side in DockSide.allCases { #expect(Edges.standing([CGRect(x: 0, y: 0, width: 800, height: 600)], at: side, onAll: false) == [0]) }
+        // Mirrored screens lie on top of each other.
+        let same = Array(repeating: CGRect(x: 0, y: 0, width: 800, height: 600), count: 2)
+        for side in DockSide.allCases { #expect(!Edges.standing(same, at: side, onAll: true).isEmpty) }
+    }
+}

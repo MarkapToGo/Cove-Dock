@@ -8,14 +8,19 @@ import SwiftUI
 final class FolderPanel {
     static let shared = FolderPanel()
 
+    /// Counts what was asked for, so that a slow folder doesn't open after something else was clicked.
+    private var wish = 0
     private var panel: NSPanel?, path: String?, dock: DockController?, monitors: [Any] = []
 
     func toggle(_ path: String, icon: NSRect, dock: DockController) {
         let isSame = self.path == path && self.dock === dock
         close()
         guard !isSame else { return }
+        (self.path, self.dock) = (path, dock)
+        let mine = wish
         Task {
             let files = await Self.read(path, Choices.order(of: path))
+            guard mine == wish else { return }
             open(path, files, icon: icon, dock: dock)
         }
     }
@@ -61,6 +66,7 @@ final class FolderPanel {
     }
 
     func close() {
+        wish += 1
         for monitor in monitors { NSEvent.removeMonitor(monitor) }
         monitors = []
         dock?.view.isHeld = false

@@ -17,8 +17,20 @@ final class DockGlass: NSGlassEffectView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    private var isDark: Bool { effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        style = isDark ? .clear : .regular
+        isHidden = isRim && !isDark
+        // The other style may bring layers of its own.
+        found = nil
+    }
+
     /// macOS sets its own values again when the size changes, so this is asked with every picture. It is quick when nothing changed.
     func tune() {
+        // Measured in dark mode. In light mode the normal glass of macOS is closer.
+        guard isDark else { return }
         guard let layer = found ?? layer.flatMap(search) else { return }
         found = layer
         let height = bounds.height

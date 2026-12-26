@@ -9,7 +9,8 @@ enum AppleDockKeeper {
     private static let keys = ["autohide", "autohide-delay"]
     private static var guardian: Process?
 
-    static var isHidden: Bool { UserDefaults.standard.dictionary(forKey: before) != nil }
+    /// Asked with every movement of the mouse, so it is kept.
+    private(set) static var isHidden = UserDefaults.standard.dictionary(forKey: before) != nil
     static var wasHiding: Bool { (UserDefaults.standard.dictionary(forKey: before)?["autohide"] as? NSNumber)?.boolValue ?? false }
 
     /// The wish of the user stays when this Dock is closed, so Apple's is hidden again at the next start.
@@ -24,6 +25,7 @@ enum AppleDockKeeper {
             var values: [String: Any] = [:]
             for key in keys { values[key] = CFPreferencesCopyAppValue(key as CFString, domain) }
             UserDefaults.standard.set(values, forKey: before)
+            isHidden = true
             UserDefaults.standard.synchronize()
         }
         guard startGuardian() else { return restore() }
@@ -38,6 +40,7 @@ enum AppleDockKeeper {
         guard let values = UserDefaults.standard.dictionary(forKey: before) else { return }
         for key in keys { set(key, values[key] as CFPropertyList?) }
         UserDefaults.standard.removeObject(forKey: before)
+        isHidden = false
         UserDefaults.standard.synchronize()
         restartDock()
     }
@@ -58,6 +61,8 @@ enum AppleDockKeeper {
         let process = Process()
         process.executableURL = Bundle.main.executableURL
         process.arguments = ["--guard", "\(ProcessInfo.processInfo.processIdentifier)"]
+        // Without it Apple's Dock could stay away, so a new one starts if it ends.
+        process.terminationHandler = { _ in Task { @MainActor in if isHidden, !startGuardian() { restore() } } }
         guard (try? process.run()) != nil else { return false }
         guardian = process
         return true

@@ -13,6 +13,8 @@ final class DockView: NSView {
         var isStarting = false, isAsking = false, jump: CFTimeInterval?, lastTurn: Double?
         /// 0 to 1 while it appears or leaves, and how far it still is from its new place.
         var presence: CGFloat = 1, isLeaving = false, offset: CGFloat = 0
+        /// The picture of a shrunk window.
+        var picture: NSImage?
         init(_ entry: DockEntry) { self.entry = entry }
         var layers: [CALayer] { [icon, dot, badge] }
     }
@@ -150,11 +152,11 @@ final class DockView: NSView {
         let apps = OpenApps.shared
         tile.dot.isHidden = !Choices.isOn(Choices.dotsKey) || !apps.isOpen(tile.entry)
         switch tile.entry {
-        case .trash: tile.icon.contents = apps.icon(of: .trash)?.layerContents(forContentsScale: 2)
+        case .trash, .folder: drawIcon(tile)
         case .window(let window):
             if let picture = Windows.shared.pictures[window.id] {
-                tile.icon.contents = picture.layerContents(forContentsScale: 1)
-                tile.corner.contents = apps.icon(of: .app(window.app))?.layerContents(forContentsScale: 2)
+                if tile.picture !== picture { tile.picture = picture; tile.icon.contents = picture.layerContents(forContentsScale: 1) }
+                tile.corner.contents = apps.picture(of: tile.entry, size: 64)
                 tile.corner.isHidden = false
             }
         case .app(let app):
@@ -165,24 +167,21 @@ final class DockView: NSView {
             let number = Signals.shared.badges[app.id]
             tile.badge.isHidden = number == nil
             tile.number.string = number ?? ""
-        case .folder, .separator: break
+            // Only drawn again if the app was changed.
+            drawIcon(tile)
+        case .separator: break
         }
     }
 
     private func make(_ entry: DockEntry, presence: CGFloat) -> Tile {
         let tile = Tile(entry)
         tile.presence = presence
-        if entry.isSeparator {
-            // Like the dots, it makes the glass lighter instead of covering it.
-            tile.icon.backgroundColor = NSColor(white: 1, alpha: 0.224).cgColor
-            tile.icon.compositingFilter = "plusL"
-        } else {
+        if !entry.isSeparator {
             drawIcon(tile)
             tile.icon.contentsGravity = .resizeAspect
             tile.icon.minificationFilter = .trilinear
         }
-        tile.dot.backgroundColor = NSColor(white: 1, alpha: 0.443).cgColor
-        tile.dot.compositingFilter = "plusL"
+        color(tile)
         tile.badge.backgroundColor = CGColor(srgbRed: 0.94, green: 0.25, blue: 0.19, alpha: 1)
         tile.badge.shadowOpacity = 0.2
         tile.badge.shadowRadius = 1
@@ -200,11 +199,25 @@ final class DockView: NSView {
         return tile
     }
 
+    /// Dots and lines make the dark glass lighter instead of covering it, and the light glass darker.
+    private func color(_ tile: Tile) {
+        let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        for (layer, light, dark) in [(tile.dot, 0.443, 0.6), (tile.icon, 0.224, 0.2)] where layer === tile.dot || tile.entry.isSeparator {
+            layer.backgroundColor = isDark ? CGColor(gray: 1, alpha: light) : CGColor(gray: 0, alpha: dark)
+            layer.compositingFilter = isDark ? "plusL" : nil
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        for tile in tiles { color(tile) }
+        move()
+    }
+
     /// Large enough for the grown icon, so that it stays sharp.
     private func drawIcon(_ tile: Tile) {
-        let image = OpenApps.shared.icon(of: tile.entry)?.copy() as? NSImage
-        image?.size = NSSize(width: max(chosen.largest, 64), height: max(chosen.largest, 64))
-        tile.icon.contents = image?.layerContents(forContentsScale: 2)
+        if case .window = tile.entry, tile.picture != nil { return }
+        tile.icon.contents = OpenApps.shared.picture(of: tile.entry, size: max(chosen.largest, 64))
     }
 
     /// At midnight Calendar gets a new date.
@@ -667,7 +680,9 @@ final class DockLabel: NSVisualEffectView {
         blendingMode = .behindWindow
         state = .active
         name.font = .systemFont(ofSize: 14)
-        name.textColor = NSColor(white: 1, alpha: 0.88)
+        name.textColor = NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.88) : NSColor(white: 0, alpha: 0.85) }
+        name.lineBreakMode = .byTruncatingTail
+        name.cell?.usesSingleLineMode = true
         name.alignment = .center
         addSubview(name)
     }
@@ -681,7 +696,9 @@ final class DockLabel: NSVisualEffectView {
             name.stringValue = title
             size = name.intrinsicContentSize
         }
-        let bubble = NSSize(width: ceil(size.width) + 25, height: 25)
+        // Long names end with dots before they leave the screen or the window of the Dock.
+        let room = switch side { case .bottom: min(area.width - 8, 600); case .left: area.width - point.x - tip - 4; case .right: point.x - tip - 4 }
+        let bubble = NSSize(width: max(min(ceil(size.width) + 25, room), 40), height: 25)
         var frame = switch side {
         case .bottom: NSRect(x: point.x - bubble.width / 2, y: point.y, width: bubble.width, height: bubble.height + tip)
         case .left: NSRect(x: point.x, y: point.y - bubble.height / 2, width: bubble.width + tip, height: bubble.height)
@@ -697,7 +714,7 @@ final class DockLabel: NSVisualEffectView {
         self.frame = frame
         guard drawn == nil || drawn! != (frame.size, end) else { return }
         drawn = (frame.size, end)
-        name.frame = NSRect(x: inner.minX, y: inner.minY + ((inner.height - size.height) / 2).rounded(.down) + 1, width: inner.width, height: size.height)
+        name.frame = NSRect(x: inner.minX, y: inner.minY + ((inner.height - size.height) / 2).rounded(.down) + 1, width: inner.width, height: size.height).insetBy(dx: ceil(size.width) + 25 > room ? 10 : 0, dy: 0)
         maskImage = NSImage(size: frame.size, flipped: false) { _ in
             let path = NSBezierPath(roundedRect: inner, xRadius: inner.height / 2, yRadius: inner.height / 2)
             // The tip flows out of the bubble and is round at its end.

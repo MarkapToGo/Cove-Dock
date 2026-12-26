@@ -9,6 +9,8 @@ final class DockController {
     private let panel: NSPanel
     let view: DockView
     private var leaving: Task<Void, Never>?
+    /// Whether the pointer was in or near this Dock the last time.
+    private var wasNear = true
 
     init(screen: NSScreen) {
         self.screen = screen.frame
@@ -34,6 +36,8 @@ final class DockController {
         view.onSpring = DockActions.sprang
         apply()
     }
+
+    func stands(on screen: NSScreen) -> Bool { self.screen == screen.frame && menuBar == screen.frame.maxY - screen.visibleFrame.maxY }
 
     /// Follows the settings, without a new window.
     func apply() {
@@ -90,7 +94,11 @@ final class DockController {
         }
     }
 
-    func pointerMoved(to point: NSPoint) {
+    func pointerMoved(to point: NSPoint, hides: Bool, grows: Bool) {
+        // Nearly always the pointer is somewhere else, and there is nothing to do.
+        let isNear = panel.frame.insetBy(dx: -2, dy: -2).contains(point)
+        guard isNear || wasNear || view.isBusy || view.isShown && hides else { return }
+        wasNear = isNear
         let here = NSPoint(x: point.x - panel.frame.minX, y: point.y - panel.frame.minY)
         // As long as Apple's Dock also comes out at this edge, this one already does a little before it.
         let edge: CGFloat = AppleDockKeeper.isHidden ? 2 : 5
@@ -101,12 +109,11 @@ final class DockController {
         }
         let isAtEdge = NSMouseInRect(point, screen.insetBy(dx: -1, dy: -1), false) && away < edge && abs(along) < view.restingLength / 2
         let isInside = panel.isVisible && view.isShown && NSMouseInRect(point, screen, false) && view.contains(here)
-        if isInside || isAtEdge { show() } else if Choices.isOn(Choices.hidesKey), view.isShown { leave(after: .milliseconds(250)) }
+        if isInside || isAtEdge { show() } else if hides, view.isShown { leave(after: .milliseconds(250)) }
         // While something is carried out of the Dock, the window has to go on noticing it.
         let takes = isInside || view.isBusy && !view.isHeld
         if panel.ignoresMouseEvents == takes { panel.ignoresMouseEvents = !takes }
-        // Control and Shift together turn growing around for as long as they are held, as in Apple's Dock.
-        view.grows = Choices.isOn(Choices.growsKey) != NSEvent.modifierFlags.isSuperset(of: [.control, .shift])
+        view.grows = grows
         view.pointer = isInside ? here : nil
     }
 }

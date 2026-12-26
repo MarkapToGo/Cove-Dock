@@ -11,7 +11,9 @@ final class OpenApps: NSObject {
     /// Apps that are starting. Their icons jump until they are ready.
     private(set) var starting: Set<String> = []
     private var watch: NSKeyValueObservation?
-    private var icons: [String: NSImage] = [:]
+    /// Icons as they are drawn, for all Docks together, and when the app was last changed.
+    private var drawn: [String: (size: CGFloat, version: String, picture: CGImage)] = [:]
+    private var settings: [NSKeyValueObservation] = [], trash: TrashWatch?
 
     func start() {
         // This also notices apps that change into one without a Dock icon, which the notifications do not.
@@ -21,7 +23,15 @@ final class OpenApps: NSObject {
         let center = NSWorkspace.shared.notificationCenter
         center.addObserver(self, selector: #selector(update), name: NSWorkspace.didLaunchApplicationNotification, object: nil)
         center.addObserver(self, selector: #selector(ended(_:)), name: NSWorkspace.didTerminateApplicationNotification, object: nil)
+        trash = TrashWatch()
+        // Dark, clear or tinted icons.
+        settings = [NSApp.observe(\.effectiveAppearance) { _, _ in Task { @MainActor in OpenApps.shared.forgetIcons() } }]
         update()
+    }
+
+    func forgetIcons() {
+        drawn = [:]
+        NotificationCenter.default.post(name: .dockChanged, object: nil)
     }
 
     @objc private func ended(_ note: Notification) {
@@ -49,8 +59,14 @@ final class OpenApps: NSObject {
 
     var entries: [DockEntry] {
         let isThere: (DockApp) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }
+        // An app that was moved is found again. One that is gone stays, with a question mark, as in Apple's Dock.
+        func found(_ app: DockApp) -> DockApp {
+            guard !isThere(app), let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.id), !url.path.contains("/.Trash/") else { return app }
+            let path = url.path(percentEncoded: false)
+            return DockApp(id: app.id, path: path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path)
+        }
         return DockEntry.arrange(
-            kept: Choices.kept.filter(isThere), open: open, recent: Choices.isOn(Choices.recentKey) ? Choices.recent.filter(isThere) : [], showsRecent: Choices.isOn(Choices.recentKey),
+            kept: Choices.kept.map(found), open: open, recent: Choices.isOn(Choices.recentKey) ? Choices.recent.filter(isThere) : [], showsRecent: Choices.isOn(Choices.recentKey),
             folders: Choices.folders, windows: Choices.isOn(Choices.intoAppKey) ? [] : Windows.shared.shrunk
         )
     }
@@ -63,6 +79,7 @@ final class OpenApps: NSObject {
     func click(_ entry: DockEntry) {
         switch entry {
         case .app(let app):
+            guard FileManager.default.fileExists(atPath: app.path) else { return NSSound.beep() }
             if !open.contains(where: { $0.id == app.id }) {
                 starting.insert(app.id)
                 NotificationCenter.default.post(name: .dockChanged, object: nil)
@@ -111,18 +128,52 @@ final class OpenApps: NSObject {
         return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
     }
 
-    /// Kept, because reading an icon takes far longer than drawing it.
+    /// The picture for a layer, twice as large as `size` for sharp screens. Kept, because reading an icon takes far longer than drawing it.
+    func picture(of entry: DockEntry, size: CGFloat) -> CGImage? {
+        guard let (key, version) = version(of: entry) else { return nil }
+        if let known = drawn[key], known.size == size, known.version == version { return known.picture }
+        guard let icon = icon(of: entry), let picture = Self.draw(icon, Int(size * 2)) else { return nil }
+        drawn[key] = (size, version, picture)
+        return picture
+    }
+
+    /// What the picture depends on. It is drawn again after an update of the app, at midnight, or when the Trash fills.
+    private func version(of entry: DockEntry) -> (key: String, version: String)? {
+        // The number tells apart two apps with the same date.
+        func changed(_ path: String) -> String {
+            guard let file = try? FileManager.default.attributesOfItem(atPath: path) else { return "missing" }
+            return "\(file[.systemFileNumber] ?? "") \((file[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)"
+        }
+        switch entry {
+        case .app(let app): return (app.path, app.id == CalendarIcon.id ? "\(Calendar.current.startOfDay(for: .now))" : changed(app.path))
+        // The date of a folder changes with every file in it, its icon does not.
+        case .folder(let path): return (path, FileManager.default.fileExists(atPath: path) ? "" : "missing")
+        case .window(let window): return ("small " + window.app.path, changed(window.app.path))
+        case .trash: return ("trash", "\(TrashWatch.isFull)")
+        case .separator: return nil
+        }
+    }
+
+    private static func draw(_ icon: NSImage, _ pixels: Int) -> CGImage? {
+        guard let space = CGColorSpace(name: CGColorSpace.displayP3), let context = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+        context.interpolationQuality = .high
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        icon.draw(in: NSRect(x: 0, y: 0, width: pixels, height: pixels))
+        NSGraphicsContext.restoreGraphicsState()
+        return context.makeImage()
+    }
+
     func icon(of entry: DockEntry) -> NSImage? {
         switch entry {
-        case .app(let app): return app.id == CalendarIcon.id ? calendar(app) : icon(app.path)
+        case .app(let app): return app.id == CalendarIcon.id ? CalendarIcon.draw(on: icon(app.path)) : icon(app.path)
         case .folder(let path): return icon(path)
         case .window(let window): return icon(window.app.path)
         case .trash:
-            let isFull = UserDefaults(suiteName: "com.apple.dock")?.bool(forKey: "trash-full") == true
             // Its look follows the look of the icons, not that of the windows, as in Apple's Dock.
             let theme = UserDefaults.standard.string(forKey: "AppleIconAppearanceTheme") ?? ""
             let isDark = theme.hasSuffix("Dark") || theme.hasSuffix("Automatic") && NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            guard let icon = NSImage(named: isFull ? NSImage.trashFullName : NSImage.trashEmptyName) else { return nil }
+            guard let icon = NSImage(named: TrashWatch.isFull ? NSImage.trashFullName : NSImage.trashEmptyName) else { return nil }
             let size = NSSize(width: 256, height: 256), picture = NSImage(size: size)
             NSAppearance(named: isDark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
                 picture.lockFocus()
@@ -134,19 +185,33 @@ final class OpenApps: NSObject {
         }
     }
 
-    /// Drawn once a day.
-    private func calendar(_ app: DockApp) -> NSImage {
-        let day = Calendar.current.startOfDay(for: .now), key = "calendar \(day.timeIntervalSince1970)"
-        if let icon = icons[key] { return icon }
-        let icon = CalendarIcon.draw(on: icon(app.path))
-        icons[key] = icon
-        return icon
+    private func icon(_ path: String) -> NSImage {
+        if !FileManager.default.fileExists(atPath: path), let unknown = NSImage(contentsOfFile: "/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/GenericQuestionMarkIcon.icns") { return unknown }
+        return NSWorkspace.shared.icon(forFile: path)
+    }
+}
+
+/// Apple's Dock writes down whether the Trash is full, also while it is hidden. This tells at once when that changes.
+final class TrashWatch: NSObject {
+    private nonisolated(unsafe) static let store = UserDefaults(suiteName: "com.apple.dock")
+    static var isFull: Bool { store?.bool(forKey: "trash-full") == true }
+
+    override init() {
+        super.init()
+        Self.store?.addObserver(self, forKeyPath: "trash-full", context: nil)
+        UserDefaults.standard.addObserver(self, forKeyPath: Self.theme, context: nil)
     }
 
-    private func icon(_ path: String) -> NSImage {
-        if let icon = icons[path] { return icon }
-        let icon = NSWorkspace.shared.icon(forFile: path)
-        icons[path] = icon
-        return icon
+    /// Whether icons are light, dark, clear or tinted.
+    private nonisolated static let theme = "AppleIconAppearanceTheme"
+
+    deinit {
+        Self.store?.removeObserver(self, forKeyPath: "trash-full")
+        UserDefaults.standard.removeObserver(self, forKeyPath: Self.theme)
+    }
+
+    nonisolated override func observeValue(forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?) {
+        let isTheme = keyPath == Self.theme
+        Task { @MainActor in if isTheme { OpenApps.shared.forgetIcons() } else { NotificationCenter.default.post(name: .dockChanged, object: nil) } }
     }
 }

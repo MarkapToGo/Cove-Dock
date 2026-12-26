@@ -22,33 +22,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Choices.prepare()
         menu.show()
         let center = NotificationCenter.default
-        center.addObserver(self, selector: #selector(build), name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        center.addObserver(self, selector: #selector(changedScreens), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         center.addObserver(self, selector: #selector(apply), name: .choicesChanged, object: nil)
         center.addObserver(self, selector: #selector(refresh), name: .dockChanged, object: nil)
         center.addObserver(self, selector: #selector(refresh), name: .picturesChanged, object: nil)
         center.addObserver(self, selector: #selector(asked), name: .appAsks, object: nil)
         center.addObserver(self, selector: #selector(newDay), name: .NSCalendarDayChanged, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(changedSpace), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        endOthers()
         AppleDockKeeper.resume()
         LoginItems.shared.refresh()
         OpenApps.shared.start()
         Signals.shared.start()
         build()
+        // Shown for a moment, so that it is clear where it is.
+        for dock in docks { dock.peek() }
         // The pointer has to be noticed everywhere, or a hidden Dock would never come out.
         let kinds: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseUp, .flagsChanged]
         if let monitor = NSEvent.addGlobalMonitorForEvents(matching: kinds, handler: { [weak self] _ in MainActor.assumeIsolated { self?.pointerMoved() } }) { monitors.append(monitor) }
         if let monitor = NSEvent.addLocalMonitorForEvents(matching: kinds, handler: { [weak self] event in MainActor.assumeIsolated { self?.pointerMoved() }; return event }) { monitors.append(monitor) }
     }
 
+    /// Called for every movement of the mouse, so what is the same for all Docks is asked only once.
     private func pointerMoved() {
-        let point = NSEvent.mouseLocation
-        for dock in docks { dock.pointerMoved(to: point) }
+        let point = NSEvent.mouseLocation, hides = Choices.isOn(Choices.hidesKey)
+        // Control and Shift together turn growing around for as long as they are held, as in Apple's Dock.
+        let grows = Choices.isOn(Choices.growsKey) != NSEvent.modifierFlags.isSuperset(of: [.control, .shift])
+        for dock in docks { dock.pointerMoved(to: point, hides: hides, grows: grows) }
     }
 
-    @objc private func build() {
+    private func build() {
         for dock in docks { dock.close() }
         docks = screens.map(DockController.init)
-        // Shown for a moment, so that it is clear where it is.
-        for dock in docks { dock.peek() }
+    }
+
+    /// macOS also tells this when nothing about the screens is different, for example after sleep.
+    @objc private func changedScreens() {
+        guard !isUpToDate else { return }
+        FolderPanel.shared.close()
+        build()
+    }
+
+    @objc private func changedSpace() { FolderPanel.shared.close() }
+
+    private var isUpToDate: Bool {
+        let screens = screens
+        return docks.count == screens.count && zip(docks, screens).allSatisfy { $0.stands(on: $1) }
+    }
+
+    /// A second copy, for example a newer version, takes over. Two Docks would fight over the same edge and over Apple's.
+    private func endOthers() {
+        let me = ProcessInfo.processInfo.processIdentifier
+        func others() -> [NSRunningApplication] { NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").filter { $0.processIdentifier != me && $0.isFinishedLaunching && !$0.isTerminated } }
+        guard !others().isEmpty else { return }
+        for other in others() { other.terminate() }
+        // It brings Apple's Dock back on its way out. Only after that may this one hide it.
+        let end = Date.now + 3
+        while Date.now < end, !others().isEmpty { RunLoop.current.run(until: .now + 0.05) }
     }
 
     /// A quit in the normal way brings Apple's Dock back at once. After anything else, the second process does.
@@ -61,10 +91,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func apply() {
-        if docks.count != screens.count { build() } else { for dock in docks { dock.apply() } }
+        if !isUpToDate { build() } else { for dock in docks { dock.apply() } }
     }
 
-    private var screens: [NSScreen] { Choices.isOn(Choices.everyScreenKey) ? NSScreen.screens : Array(NSScreen.screens.prefix(1)) }
+    private var screens: [NSScreen] {
+        let all = NSScreen.screens
+        return Edges.standing(all.map(\.frame), at: Choices.side, onAll: Choices.isOn(Choices.everyScreenKey)).map { all[$0] }
+    }
 
     /// An app that asks for attention jumps, so a hidden Dock comes out for that.
     @objc private func asked() { for dock in docks { dock.peek(.milliseconds(2300)) } }

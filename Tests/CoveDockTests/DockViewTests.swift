@@ -220,6 +220,7 @@ import Testing
         view.isShown = true
         for tile in view.tiles where tile.entry.app != nil { tile.dot.isHidden = false }
         for tile in view.tiles where tile.entry.app?.path.hasSuffix("System Settings.app") == true { tile.badge.isHidden = false; tile.number.string = "1" }
+        if let name = environment["DOCK_LOOK"] { view.appearance = NSAppearance(named: name == "light" ? .aqua : .darkAqua) }
         for place in [nil, 0.0, -186, 200, 376, -450] {
             view.pointer = place.map { NSPoint(x: view.bounds.midX + $0, y: 51) }
             RunLoop.main.run(until: .now + 0.8)
@@ -325,6 +326,63 @@ import Testing
         #expect(opened == [view.tiles[2].entry])
         view.draggingExited(nil)
         #expect(!view.isBusy)
+    }
+
+    @Test func anUpdatedAppGetsItsNewIconAndAMissingOneAQuestionMark() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "CoveDockTest-\(UUID().uuidString)"), files = FileManager.default
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: folder) }
+        let app = folder.appending(path: "Thing.app"), entry = DockEntry.app(DockApp(id: "test.thing", path: app.path))
+        func pixels() throws -> CFData { try #require(OpenApps.shared.picture(of: entry, size: 64)?.dataProvider?.data) }
+        let missing = try pixels()
+        try files.copyItem(at: URL(filePath: "/System/Applications/Notes.app"), to: app)
+        let first = try pixels()
+        #expect(first != missing)
+        #expect(OpenApps.shared.picture(of: entry, size: 64) === OpenApps.shared.picture(of: entry, size: 64), "drawn only once")
+        try files.removeItem(at: app)
+        #expect(try pixels() == missing)
+        try files.copyItem(at: URL(filePath: "/System/Applications/Mail.app"), to: app)
+        // As every update has. macOS itself goes by the date.
+        try files.setAttributes([.modificationDate: Date.now], ofItemAtPath: app.path)
+        #expect(try pixels() != first)
+    }
+
+    @Test(arguments: DockSide.allCases) func longNamesStayInside(side: DockSide) {
+        let area = NSRect(x: 0, y: 0, width: side == .bottom ? 500 : 420, height: 400), label = DockLabel()
+        for title in ["A", "Google Chrome", String(repeating: "Very long name ", count: 30)] {
+            for x in side == .bottom ? [10.0, 250, 490] : [side == .left ? 110.0 : 310] {
+                label.show(title, at: NSPoint(x: x, y: 200), side: side, in: area)
+                #expect(area.contains(label.frame), "\(title.prefix(12)) at \(x)")
+                #expect(label.frame.contains(NSPoint(x: min(max(x, label.frame.minX), label.frame.maxX - 1), y: 200)))
+            }
+        }
+    }
+
+    @Test func aSecondClickBeforeTheFolderIsReadClosesItAgain() async throws {
+        let screen = try #require(NSScreen.screens.first), dock = DockController(screen: screen), panel = FolderPanel.shared
+        defer { dock.close() }
+        let icon = NSRect(x: screen.frame.midX, y: 5, width: 70, height: 70)
+        panel.toggle("/System/Applications", icon: icon, dock: dock)
+        panel.toggle("/System/Applications", icon: icon, dock: dock)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(!dock.view.isHeld, "nothing opened behind the back of the user")
+        panel.toggle("/System/Applications", icon: icon, dock: dock)
+        for _ in 0..<50 where !dock.view.isHeld { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(dock.view.isHeld)
+        panel.close()
+        #expect(!dock.view.isHeld)
+    }
+
+    @Test func theMouseElsewhereCostsNothing() throws {
+        let screen = try #require(NSScreen.screens.first), dock = DockController(screen: screen)
+        defer { dock.close() }
+        let elsewhere = NSPoint(x: screen.frame.midX, y: screen.frame.midY)
+        dock.pointerMoved(to: elsewhere, hides: false, grows: true)
+        let start = CACurrentMediaTime()
+        for step in 0..<10_000 { dock.pointerMoved(to: NSPoint(x: elsewhere.x + Double(step % 50), y: elsewhere.y), hides: false, grows: true) }
+        let time = (CACurrentMediaTime() - start) / 10_000 * 1e6
+        print("MOUSE \(time) µs for one movement")
+        #expect(time < 20)
     }
 
     @Test func voiceOverFindsAndPressesEveryIcon() throws {
