@@ -219,6 +219,7 @@ import Testing
         view.show((environment["DOCK_APPS"] ?? "").split(separator: ":").map { .app(DockApp(id: "test.\($0)", path: String($0))) } + [.separator(1), .trash])
         view.isShown = true
         for tile in view.tiles where tile.entry.app != nil { tile.dot.isHidden = false }
+        for tile in view.tiles where tile.entry.app?.path.hasSuffix("System Settings.app") == true { tile.badge.isHidden = false; tile.number.string = "1" }
         for place in [nil, 0.0, -186, 200, 376, -450] {
             view.pointer = place.map { NSPoint(x: view.bounds.midX + $0, y: 51) }
             RunLoop.main.run(until: .now + 0.8)

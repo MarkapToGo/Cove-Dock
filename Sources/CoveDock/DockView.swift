@@ -183,7 +183,10 @@ final class DockView: NSView {
         }
         tile.dot.backgroundColor = NSColor(white: 1, alpha: 0.443).cgColor
         tile.dot.compositingFilter = "plusL"
-        tile.badge.backgroundColor = NSColor.systemRed.cgColor
+        tile.badge.backgroundColor = CGColor(srgbRed: 0.94, green: 0.25, blue: 0.19, alpha: 1)
+        tile.badge.shadowOpacity = 0.2
+        tile.badge.shadowRadius = 1
+        tile.badge.shadowOffset = .zero
         tile.badge.isHidden = true
         tile.number.foregroundColor = .white
         tile.number.alignmentMode = .center
@@ -350,10 +353,11 @@ final class DockView: NSView {
     }
 
     private func placeBadge(_ tile: Tile, on icon: NSRect) {
-        let height = (icon.width * 0.36).rounded(), size = height * 0.7
+        // Measured on Apple's Dock.
+        let height = (icon.width * 0.38).rounded(), size = height * 0.53
         let count = CGFloat((tile.number.string as? String ?? "").count)
-        let width = max(height, count * size * 0.62 + height * 0.55)
-        tile.badge.frame = NSRect(x: icon.maxX - width * 0.86, y: icon.maxY - height * 0.86, width: width, height: height)
+        let width = max(height, count * size * 0.62 + height * 0.6)
+        tile.badge.frame = NSRect(x: (icon.maxX - width - icon.width * 0.01).rounded(), y: (icon.maxY - height * 0.975).rounded(), width: width, height: height)
         tile.badge.cornerRadius = height / 2
         tile.number.fontSize = size
         tile.number.frame = NSRect(x: 0, y: (height - size * 1.2) / 2, width: width, height: size * 1.2)
