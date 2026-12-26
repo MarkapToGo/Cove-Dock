@@ -231,7 +231,7 @@ import Testing
             tool.waitUntilExit()
         }
         // Eight seconds of rest, then eight of sweeping over it: how much work it is here and for the program that draws the screen.
-        let glass = view.subviews.compactMap { $0 as? DockGlass }.first
+        let glass = view.subviews.compactMap { $0 as? DockBar }.first
         var wrong = 0, count = 0
         func used() throws -> (Double, Double) {
             var own = rusage()
@@ -410,7 +410,7 @@ import Testing
         let (view, _) = make()
         view.isShown = false
         run(view, 1)
-        func top() -> CGFloat { view.subviews.compactMap { $0 as? DockGlass }.first!.frame.maxY }
+        func top() -> CGFloat { view.subviews.compactMap { $0 as? DockBar }.first!.bar.maxY }
         let films: [(Bool, [(Double, CGFloat)])] = [
             (true, [(0.226, 22), (0.261, 43), (0.289, 58), (0.309, 67), (0.331, 76), (0.366, 89), (0.401, 95)]),
             (false, [(0.027, 94), (0.047, 88), (0.082, 75), (0.117, 62), (0.152, 42), (0.187, 20)]),
@@ -430,7 +430,7 @@ import Testing
     @Test func iconsShrinkWhileItSlidesAway() {
         let (view, _) = make()
         run(view, 1)
-        func bar() -> NSRect { view.subviews.compactMap { $0 as? DockGlass }.first!.frame }
+        func bar() -> NSRect { view.subviews.compactMap { $0 as? DockBar }.first!.bar }
         let small = bar().width
         view.pointer = point(view, 4)
         run(view, 1)

@@ -6,21 +6,26 @@ final class Signals {
     static let shared = Signals()
 
     private typealias Make = @convention(c) (CFAllocator?, pid_t) -> Unmanaged<CFTypeRef>?
-    private typealias Read = @convention(c) (Int32, CFTypeRef, CFString) -> Unmanaged<CFTypeRef>?
+    private typealias Read = @convention(c) (Int32, CFTypeRef, CFArray?) -> Unmanaged<CFDictionary>?
 
     private(set) var badges: [String: String] = [:]
     private(set) var asking: Set<String> = []
     private var timer: Timer?
+    private static let wanted = ["StatusLabel", "LSWantsAttention"] as CFArray
     private let make: Make?, read: Read?
 
     private init() {
         let everywhere = UnsafeMutableRawPointer(bitPattern: -2)
         make = dlsym(everywhere, "_LSASNCreateWithPid").map { unsafeBitCast($0, to: Make.self) }
-        read = dlsym(everywhere, "_LSCopyApplicationInformationItem").map { unsafeBitCast($0, to: Read.self) }
+        read = dlsym(everywhere, "_LSCopyApplicationInformation").map { unsafeBitCast($0, to: Read.self) }
     }
 
     func start() {
         guard make != nil, read != nil, timer == nil else { return }
+        // Nobody sees the numbers while the screens are off.
+        let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { Signals.shared.timer?.fireDate = .distantFuture } }
+        center.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { Signals.shared.timer?.fireDate = .now } }
         let timer = Timer(timeInterval: 1, repeats: true) { _ in MainActor.assumeIsolated { Signals.shared.update() } }
         timer.tolerance = 0.3
         RunLoop.main.add(timer, forMode: .common)
@@ -34,9 +39,11 @@ final class Signals {
         for (id, app, pid) in OpenApps.shared.processes {
             guard let key = make(nil, pid)?.takeRetainedValue() else { continue }
             // -2 stands for the session of this user.
-            let label = (read(-2, key, "StatusLabel" as CFString)?.takeRetainedValue() as? [String: Any])?["label"] as? String
+            // Both in one question, because each one goes to another process.
+            let answer = read(-2, key, Self.wanted)?.takeRetainedValue() as? [String: Any]
+            let label = (answer?["StatusLabel"] as? [String: Any])?["label"] as? String
             if let label, !label.isEmpty { badges[id] = label }
-            if (read(-2, key, "LSWantsAttention" as CFString)?.takeRetainedValue() as? NSNumber)?.boolValue == true, !app.isActive { asking.insert(id) }
+            if (answer?["LSWantsAttention"] as? NSNumber)?.boolValue == true, !app.isActive { asking.insert(id) }
         }
         guard badges != self.badges || asking != self.asking else { return }
         let new = asking.subtracting(self.asking)

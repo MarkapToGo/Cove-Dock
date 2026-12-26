@@ -9,6 +9,8 @@ final class DockGlass: NSGlassEffectView {
     private let isRim: Bool, isLabel: Bool
     /// Without bent edges, for a glass from which only a piece is shown.
     var isFlat = false
+    /// Glass of the same group sees the same picture of what lies behind, and not each other. The rim needs to see the bar.
+    var group: String?
 
     /// The rim is a second glass, brighter and more colourful. Only a thin line of it shows, at the upper and lower edge.
     /// The name above an icon has the normal glass, only a little brighter in the dark.
@@ -43,7 +45,7 @@ final class DockGlass: NSGlassEffectView {
         case (true, _, false): nil
         case (_, true, true): Look(white: 0.948, black: 0.091, saturation: 1.636, brightest: 0.998, veil: 0.225)
         case (_, true, false): Look(white: 1.16, black: 0.255, saturation: 1.8, brightest: 1.2, veil: 0.034)
-        case (_, false, true): Look(white: 0.875, black: 0, saturation: 1.25, brightest: 0.75, veil: 0.046)
+        case (_, false, true): Look(white: 0.9, black: 0.008, saturation: 1.27, brightest: 0.752, veil: 0.04)
         case (_, false, false): Look(white: 0.901, black: 0.135, saturation: 1.276, brightest: 0.994, veil: 0.017)
         }
     }
@@ -52,15 +54,20 @@ final class DockGlass: NSGlassEffectView {
     func tune() {
         guard let look, let layer = found ?? layer.flatMap(search) else { return }
         found = layer
+        if let group, layer.className == "CABackdropLayer", layer.value(forKey: "groupName") as? String != group { layer.setValue(group, forKey: "groupName") }
         let height = bounds.height
+        // macOS always sets all of its values together, so two of them tell whether it did.
+        func now(_ name: String) -> Double? { layer.value(forKeyPath: Self.key + name) as? Double }
+        let bend = isFlat ? 0 : -0.38 * height
+        if let black = now("inputFaceColorMatrixBlack"), abs(black - look.black) < 0.001, isLabel && !isFlat || abs((now("inputInnerRefractionAmount") ?? bend) - bend) < 0.001 { return }
         var values = [
             ("inputFaceColorMatrixWhite", look.white), ("inputFaceColorMatrixBlack", look.black), ("inputFaceColorMatrixSaturation", look.saturation),
             ("inputFaceColorMatrixMaxLuma", look.brightest), ("inputFaceColorMatrixMaxLumaSDR", look.brightest),
         ]
         if isFlat {
-            values += [("inputInnerRefractionAmount", 0), ("inputBlurRadius", 2)]
+            values += [("inputInnerRefractionAmount", bend), ("inputBlurRadius", 2)]
         } else if !isLabel {
-            values += [("inputBlurRadius", 1), ("inputInnerRefractionAmount", -0.38 * height), ("inputInnerRefractionHeight", 0.2 * height)]
+            values += [("inputBlurRadius", 1), ("inputInnerRefractionAmount", bend), ("inputInnerRefractionHeight", 0.2 * height)]
         }
         for (name, value) in values {
             guard let now = layer.value(forKeyPath: Self.key + name) as? Double, abs(now - value) > 0.001 else { continue }
@@ -81,6 +88,73 @@ final class DockGlass: NSGlassEffectView {
         }
         for sublayer in layer.sublayers ?? [] { if let layer = search(sublayer) { return layer } }
         return nil
+    }
+}
+
+extension NSView {
+    /// Moves the view without telling AppKit, which would lay out everything in it again, and glass is slow at that.
+    /// Only for views that nobody clicks and that get their place anew with every picture.
+    func shift(to frame: NSRect) {
+        guard let layer, layer.frame != frame else { return }
+        layer.frame = frame
+    }
+}
+
+/// The bar under the icons, with its rim. While icons grow, its width changes with every picture, and macOS would build its
+/// glass anew each time. So it consists of two halves that are longer than needed and only move. They meet in the middle,
+/// where glass is even. The rim shows only its upper and lower line, so it may be too long as well.
+final class DockBar: NSView {
+    private let halves = [DockGlass(), DockGlass()], holders = [NSView(), NSView()]
+    private let rim = DockGlass(isRim: true), rimHolder = NSView(), rimMask = RimMask()
+    private var radius: CGFloat = 0
+    private(set) var bar = NSRect.zero
+    var isTuned: Bool { halves.allSatisfy(\.isTuned) }
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        let group = "CoveDock.\(ObjectIdentifier(self).hashValue)"
+        for (holder, half) in zip(holders, halves) {
+            half.group = group
+            holder.wantsLayer = true
+            holder.clipsToBounds = true
+            holder.addSubview(half)
+            addSubview(holder)
+        }
+        rimHolder.wantsLayer = true
+        rimHolder.layer?.mask = rimMask.layer
+        rimHolder.addSubview(rim)
+        addSubview(rimHolder)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func place(_ bar: NSRect, radius: CGFloat, isUpright: Bool) {
+        if self.radius != radius {
+            self.radius = radius
+            for glass in halves + [rim] { glass.cornerRadius = radius }
+        }
+        self.bar = bar
+        let length = isUpright ? bar.height : bar.width, across = isUpright ? bar.width : bar.height, middle = (length / 2).rounded()
+        func rect(_ start: CGFloat, _ size: CGFloat) -> NSRect {
+            isUpright ? NSRect(x: 0, y: start, width: across, height: size) : NSRect(x: start, y: 0, width: size, height: across)
+        }
+        func put(_ glass: NSView, _ start: CGFloat, _ size: CGFloat) {
+            if glass.frame.size != rect(0, size).size { glass.frame = rect(0, size) }
+            glass.shift(to: rect(start, size))
+        }
+        // The far end of each half stays well behind the middle, because the light bends at the ends.
+        let long = ((middle + 2 * radius + 20) / 150).rounded(.up) * 150
+        holders[0].shift(to: rect(0, middle).offsetBy(dx: bar.minX, dy: bar.minY))
+        holders[1].shift(to: rect(middle, length - middle).offsetBy(dx: bar.minX, dy: bar.minY))
+        put(halves[0], 0, long)
+        put(halves[1], length - middle - long, long)
+        rimHolder.shift(to: bar)
+        let over = (length / 300).rounded(.up) * 300 + 100
+        put(rim, (length - over) / 2, over)
+        rimMask.fit(bar.size, radius: radius, isUpright: isUpright)
+        for glass in halves { glass.tune() }
+        rim.tune()
     }
 }
 

@@ -28,7 +28,7 @@ final class DockView: NSView {
 
     private(set) var side: DockSide
     private var chosen: DockLayout, layout: DockLayout
-    private let glass = DockGlass(), rim = DockGlass(isRim: true), rimHolder = NSView(), rimMask = RimMask(), label = DockLabel(), icons = NSView()
+    private let glass = DockBar(), label = DockLabel(), icons = NSView()
     private(set) var tiles: [Tile] = []
     private(set) var places: [DockLayout.Place] = []
     private var link: CADisplayLink?
@@ -86,11 +86,8 @@ final class DockView: NSView {
         super.init(frame: frame)
         wantsLayer = true
         icons.wantsLayer = true
-        rimHolder.wantsLayer = true
-        rimHolder.layer?.mask = rimMask.layer
-        rimHolder.addSubview(rim)
         // The name lies behind the icons, or its glass would take on their colours.
-        for view in [glass, rimHolder, label, icons] { addSubview(view) }
+        for view in [glass, label, icons] { addSubview(view) }
         label.isHidden = true
         registerForDraggedTypes([.fileURL])
         setAccessibilityElement(true)
@@ -334,20 +331,7 @@ final class DockView: NSView {
         // Its dark rim lies outside of it, so it is a point shorter at both ends.
         let (start, stop) = ((first.start - layout.side).rounded() + 1, (end.end + layout.side).rounded() - 1)
         let bar = rect(middle: (start + stop) / 2, away: bottom, length: stop - start, height: layout.thickness)
-        // Setting it again makes macOS build the glass anew, even if it is the same.
-        if glass.frame != bar || glass.cornerRadius != layout.radius {
-            if glass.cornerRadius != layout.radius { glass.cornerRadius = layout.radius }
-            glass.frame = bar
-            rimHolder.frame = bar
-            // The rim shows only its upper and lower line, so it may be too long. Then it rarely changes its size, which is what costs time.
-            let long = ((stop - start) / 300).rounded(.up) * 300 + 100, bounds = rimHolder.bounds
-            let place = side == .bottom ? bounds.insetBy(dx: (bounds.width - long) / 2, dy: 0) : bounds.insetBy(dx: 0, dy: (bounds.height - long) / 2)
-            if rim.frame.size != place.size { rim.frame = place } else if rim.frame != place { rim.setFrameOrigin(place.origin) }
-            if rim.cornerRadius != layout.radius { rim.cornerRadius = layout.radius }
-            rimMask.fit(rimHolder.bounds.size, radius: layout.radius, isUpright: side != .bottom)
-        }
-        glass.tune()
-        rim.tune()
+        glass.place(bar, radius: layout.radius, isUpright: side != .bottom)
         for (tile, place) in zip(tiles, places) {
             let middle = place.middle + tile.offset
             if tile.entry.isSeparator {
@@ -489,7 +473,7 @@ final class DockView: NSView {
 
     /// Also between the Dock and the edge of the screen, and on icons that have grown out of it.
     func contains(_ point: NSPoint) -> Bool {
-        let bar = glass.frame, here = along(point)
+        let bar = glass.bar, here = along(point)
         guard let first = places.first, let end = places.last, away(point) >= 0 else { return false }
         // While it still slides in, it already counts as being there. A quick hand would otherwise send it away again.
         let top = isShown ? margin + layout.thickness : side == .bottom ? bar.maxY : side == .left ? bar.maxX : bounds.width - bar.minX
@@ -742,14 +726,14 @@ final class DockLabel: NSView {
         frame.origin = NSPoint(x: frame.minX.rounded(), y: frame.minY.rounded())
         if isHidden { isHidden = false }
         defer { bubble.tune(); tipGlass.tune() }
-        guard frame != self.frame || drawn == nil else { return }
         let inner = NSRect(x: side == .left ? tip : 0, y: side == .bottom ? tip : 0, width: body.width, height: body.height)
         // At the edge of the screen the bubble stops and the tip goes on, but never past the round corner.
         let end = switch side {
         case .bottom: NSPoint(x: min(max((point.x - frame.minX).rounded(), 21), frame.width - 21), y: 0)
         default: NSPoint(x: (point.x - frame.minX).rounded(), y: (body.height / 2).rounded(.down))
         }
-        self.frame = frame
+        if self.frame.size != frame.size { self.frame = frame }
+        shift(to: frame)
         guard drawn == nil || drawn! != (frame.size, end) else { return }
         drawn = (frame.size, end)
         name.frame = NSRect(x: inner.minX, y: inner.minY + ((inner.height - size.height) / 2).rounded(.down), width: inner.width, height: size.height).insetBy(dx: ceil(size.width) + 22 > room ? 10 : 0, dy: 0)
