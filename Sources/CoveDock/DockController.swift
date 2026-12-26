@@ -29,6 +29,7 @@ final class DockController {
         panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
         panel.contentView = view
         view.onHidden = { [weak self] in self?.panel.orderOut(nil) }
+        view.onForceClick = DockActions.showWindows
         view.onClick = { [weak self] entry, keys, icon in if let self { DockActions.click(entry, keys, icon: panel.convertToScreen(icon), dock: self) } }
         view.onHover = { [weak self] entry, icon in if let self { Previews.shared.hover(entry, icon: panel.convertToScreen(icon), dock: self) } }
         view.onChange = DockActions.changed

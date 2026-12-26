@@ -6,6 +6,7 @@ enum Choices {
     /// The names under which the choices are stored. The settings window uses them too.
     static let tileKey = "Tile", largestKey = "Largest", growsKey = "Grows", sideKey = "Side", hidesKey = "Hides", jumpsKey = "Jumps", dotsKey = "Dots"
     static let recentKey = "Recent", everyScreenKey = "EveryScreen", intoAppKey = "MinimizesIntoApp", previewsKey = "Previews"
+    static let peekKey = "Peeks", previewHeightKey = "PreviewHeight"
     static let sizes: ClosedRange<Double> = 16...128
 
     private static var store: UserDefaults { .standard }
@@ -13,9 +14,11 @@ enum Choices {
     static var apple: AppleDock { AppleDock(UserDefaults(suiteName: "com.apple.dock")?.dictionaryRepresentation() ?? [:]) }
 
     static func prepare() {
-        store.register(defaults: [jumpsKey: true, dotsKey: true, everyScreenKey: true, sideKey: DockSide.bottom.rawValue, tileKey: 64.0, largestKey: 100.0])
+        store.register(defaults: [jumpsKey: true, dotsKey: true, everyScreenKey: true, previewsKey: true, peekKey: true, previewHeightKey: 130.0, sideKey: DockSide.bottom.rawValue, tileKey: 64.0, largestKey: 100.0])
         if store.data(forKey: "Kept") == nil { copyApple() }
     }
+
+    static var previewHeight: CGFloat { min(max(store.double(forKey: previewHeightKey), 80), 240) }
 
     static func copyApple() {
         let apple = apple
@@ -63,9 +66,12 @@ enum Choices {
 
     /// How a folder opens, and in which order. Each folder has its own.
     enum FolderView: String, CaseIterable { case automatic, fan, grid, list }
+    enum FolderLook: String, CaseIterable { case folder, stack }
     enum FolderOrder: String, CaseIterable { case name, added, modified, created, kind }
     static func view(of folder: String) -> FolderView { FolderView(rawValue: store.dictionary(forKey: "FolderViews")?[folder] as? String ?? "") ?? .automatic }
+    static func look(of folder: String) -> FolderLook { FolderLook(rawValue: store.dictionary(forKey: "FolderLooks")?[folder] as? String ?? "") ?? .folder }
     static func order(of folder: String) -> FolderOrder { FolderOrder(rawValue: store.dictionary(forKey: "FolderOrders")?[folder] as? String ?? "") ?? .added }
     static func set(_ view: FolderView, for folder: String) { store.set((store.dictionary(forKey: "FolderViews") ?? [:]).merging([folder: view.rawValue]) { $1 }, forKey: "FolderViews") }
+    static func set(_ look: FolderLook, for folder: String) { store.set((store.dictionary(forKey: "FolderLooks") ?? [:]).merging([folder: look.rawValue]) { $1 }, forKey: "FolderLooks"); changed() }
     static func set(_ order: FolderOrder, for folder: String) { store.set((store.dictionary(forKey: "FolderOrders") ?? [:]).merging([folder: order.rawValue]) { $1 }, forKey: "FolderOrders") }
 }

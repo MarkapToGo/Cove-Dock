@@ -46,11 +46,16 @@ enum DockActions {
         switch entry {
         case .folder, .trash: OpenApps.shared.click(entry)
         case .app(let app):
-            guard let running = OpenApps.shared.running(app) else { return }
-            running.activate(options: [])
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { Expose.windowsOfFrontApp() }
+            if let running = OpenApps.shared.running(app) { showWindows(of: running) }
         case .window, .separator: break
         }
+    }
+
+    static func showWindows(of app: NSRunningApplication) {
+        Previews.shared.dismiss(nil)
+        app.activate(options: [])
+        // The app has to be in front first.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { Expose.windowsOfFrontApp() }
     }
 
     // MARK: Files

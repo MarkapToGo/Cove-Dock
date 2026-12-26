@@ -12,11 +12,12 @@ It copies Apple's Dock: look, settings, three positions, growing icons, hiding, 
 
 ## Only here
 
-- Pictures of an app's windows when pointing at it (off by default)
+- Live pictures of an app's windows when pointing at it. Click one to bring it to the front, or close, minimize and enlarge it right there. Resting on a picture shows the window in full size
 - One Dock on every screen
 
 ## Not like Apple's
 
+- No "Assign To" a desktop, no Handoff icon of an iPhone, no progress of downloads and no keyboard control with ⌃F3
 - Menu entries that apps make only for Apple's Dock. Windows and "New Window" are there instead
 - Icons that apps draw live, except the date of Calendar
 - Without hiding, zoomed windows go behind the Dock: macOS keeps space only for its own

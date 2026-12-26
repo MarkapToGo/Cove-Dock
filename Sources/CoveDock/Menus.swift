@@ -31,7 +31,9 @@ enum TileMenu {
         case .trash:
             menu.addItem(actionItem(text("Open")) { OpenApps.shared.click(entry) })
             menu.addItem(.separator())
-            menu.addItem(actionItem(text("Empty Trash …")) { DockActions.emptyTrash() })
+            let empty = actionItem(text("Empty Trash …")) { DockActions.emptyTrash() }
+            empty.isEnabled = TrashWatch.isFull
+            menu.addItem(empty)
         case .separator: fillDock(menu)
         }
         return menu
@@ -76,11 +78,7 @@ enum TileMenu {
         ]))
         menu.addItem(.separator())
         guard let running else { return menu.addItem(actionItem(text("Open")) { OpenApps.shared.click(.app(app)) }) }
-        menu.addItem(actionItem(text("Show All Windows")) {
-            running.activate(options: [])
-            // The app has to be in front first.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { Expose.windowsOfFrontApp() }
-        })
+        menu.addItem(actionItem(text("Show All Windows")) { DockActions.showWindows(of: running) })
         menu.addItem(running.isHidden ? actionItem(text("Show")) { running.unhide(); running.activate(options: []) } : actionItem(text("Hide")) { running.hide() })
         menu.addItem(option(actionItem(text("Hide Others")) { DockActions.hideOthers(app) }))
         menu.addItem(actionItem(text("Quit")) { running.terminate() })
@@ -94,7 +92,10 @@ enum TileMenu {
         menu.addItem(.sectionHeader(title: text("Sort by")))
         let order = Choices.order(of: path), view = Choices.view(of: path)
         let orders: [(Choices.FolderOrder, String)] = [(.name, text("Name")), (.added, text("Date Added")), (.modified, text("Date Modified")), (.created, text("Date Created")), (.kind, text("Kind"))]
-        for (one, title) in orders { menu.addItem(actionItem(title, isOn: one == order) { Choices.set(one, for: path) }) }
+        for (one, title) in orders { menu.addItem(actionItem(title, isOn: one == order) { Choices.set(one, for: path); FolderStacks.shared.reload(path) }) }
+        menu.addItem(.sectionHeader(title: text("Display as")))
+        let look = Choices.look(of: path), looks: [(Choices.FolderLook, String)] = [(.folder, text("Folder")), (.stack, text("Stack"))]
+        for (one, title) in looks { menu.addItem(actionItem(title, isOn: one == look) { Choices.set(one, for: path); FolderStacks.shared.reload(path) }) }
         menu.addItem(.sectionHeader(title: text("View content as")))
         let views: [(Choices.FolderView, String)] = [(.fan, text("Fan")), (.grid, text("Grid")), (.list, text("List")), (.automatic, text("Automatic"))]
         for (one, title) in views { menu.addItem(actionItem(title, isOn: one == view) { Choices.set(one, for: path) }) }

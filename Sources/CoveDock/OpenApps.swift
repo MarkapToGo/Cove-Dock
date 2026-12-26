@@ -150,7 +150,9 @@ final class OpenApps: NSObject {
         switch entry {
         case .app(let app): return (app.path, app.id == CalendarIcon.id ? "\(Calendar.current.startOfDay(for: .now))" : changed(app.path))
         // The date of a folder changes with every file in it, its icon does not.
-        case .folder(let path): return (path, FileManager.default.fileExists(atPath: path) ? "" : "missing")
+        case .folder(let path):
+            let look = Choices.look(of: path) == .stack ? "stack \(FolderStacks.shared.stack(of: path).version)" : ""
+            return (path, FileManager.default.fileExists(atPath: path) ? look : "missing")
         case .window(let window): return ("small " + window.app.path, changed(window.app.path))
         case .trash: return ("trash", "\(TrashWatch.isFull)")
         case .separator: return nil
@@ -160,7 +162,7 @@ final class OpenApps: NSObject {
     func icon(of entry: DockEntry) -> NSImage? {
         switch entry {
         case .app(let app): return app.id == CalendarIcon.id ? CalendarIcon.draw(on: icon(app.path)) : icon(app.path)
-        case .folder(let path): return icon(path)
+        case .folder(let path): return (Choices.look(of: path) == .stack ? FolderStacks.shared.stack(of: path).picture : nil) ?? icon(path)
         case .window(let window): return icon(window.app.path)
         case .trash:
             // Its look follows the look of the icons, not that of the windows, as in Apple's Dock.

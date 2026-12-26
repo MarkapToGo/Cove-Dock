@@ -54,6 +54,7 @@ final class DockView: NSView {
 
     var onHidden: () -> Void = {}
     var onClick: (DockEntry, NSEvent.ModifierFlags, NSRect) -> Void = { _, _, _ in }
+    var onForceClick: (NSRunningApplication) -> Void = { _ in }
     var onChange: (_ moved: DockEntry, _ entries: [DockEntry], _ isRemoved: Bool) -> Void = { _, _, _ in }
     var onDrop: ([URL], DockEntry, NSDragOperation) -> Void = { _, _, _ in }
     var onSpring: (DockEntry) -> Void = { _ in }
@@ -502,6 +503,15 @@ final class DockView: NSView {
             showMenu(pressed)
         }
         move()
+    }
+
+    /// A deep press on a trackpad shows all windows of an open app.
+    override func pressureChange(with event: NSEvent) {
+        guard event.stage == 2, case .press(let tile, _) = grip, case .app(let app) = tile.entry, let running = OpenApps.shared.running(app) else { return }
+        holding?.cancel()
+        grip = nil
+        move()
+        onForceClick(running)
     }
 
     override func mouseDragged(with event: NSEvent) {

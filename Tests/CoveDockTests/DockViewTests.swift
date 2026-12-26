@@ -153,11 +153,23 @@ import Testing
         func titles(_ entry: DockEntry) -> [String] { TileMenu.make(entry).items.filter { !$0.isSeparatorItem }.map(\.title) }
         #expect(titles(entries[0]) == [text("Options"), text("Open")])
         #expect(titles(.trash) == [text("Open"), text("Empty Trash …")])
+        #expect(TileMenu.make(.trash).items.last?.isEnabled == TrashWatch.isFull)
         #expect(titles(.separator(1)).count == 4)
         let folder = titles(.folder("/Applications"))
-        #expect(folder.contains(text("Date Added")) && folder.contains(text("Fan")) && folder.contains(text("Options")))
+        #expect(folder.contains(text("Date Added")) && folder.contains(text("Fan")) && folder.contains(text("Stack")) && folder.contains(text("Options")))
         let options = TileMenu.make(entries[0]).items[0].submenu?.items.map(\.title)
         #expect(options == [text("Keep in Dock"), text("Open at Login"), text("Show in Cove")])
+    }
+
+    /// The first file covers most of the stack, the others show above it.
+    @Test func aStackShowsItsFirstFileInFront() throws {
+        func plain(_ color: NSColor) -> NSImage { NSImage(size: NSSize(width: 64, height: 64), flipped: false) { color.setFill(); $0.fill(); return true } }
+        let stack = FolderStacks.draw([plain(.red), plain(.green), plain(.blue)])
+        let picture = try #require(stack.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
+        func color(_ height: Double) -> NSColor? { picture.colorAt(x: picture.pixelsWide / 2, y: Int(Double(picture.pixelsHigh) * (1 - height)))?.usingColorSpace(.deviceRGB) }
+        #expect(try #require(color(0.5)).redComponent > 0.8)
+        #expect(try #require(color(0.89)).greenComponent > 0.7)
+        #expect(try #require(color(0.95)).blueComponent > 0.8)
     }
 
     @Test func pointingAtAnIconIsToldOnce() {
@@ -187,15 +199,71 @@ import Testing
     }
 
     @Test func previewsFitTheirWindows() throws {
-        let app = DockApp(id: "com.apple.Notes", path: "/System/Applications/Notes.app"), element = AXUIElementCreateSystemWide()
-        let windows = [(1, "Einkaufsliste", false), (2, "Ein sehr langer Titel für ein kleines Fenster", true)].map { Windows.Item(id: $0.0, title: $0.1, isShrunk: $0.2, isFront: false, element: element) }
-        let host = NSHostingView(rootView: PreviewContent(app: app, windows: windows, pictures: WindowPictures(), isUpright: false) { _, _ in })
-        #expect(abs(host.fittingSize.width - 414) < 2 && host.fittingSize.height < 190)
-        guard let folder = ProcessInfo.processInfo.environment["DOCK_PICTURE"] else { return }
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        try picture(window, folder, "previews")
+        let app = DockApp(id: "com.apple.Notes", path: "/System/Applications/Notes.app"), model = PreviewModel(app: app, height: 130, room: 1200)
+        func item(_ id: Int, _ width: CGFloat, _ height: CGFloat, isShrunk: Bool = false) -> Windows.Item {
+            Windows.Item(id: id, title: "Ein sehr langer Titel für ein kleines Fenster \(id)", isShrunk: isShrunk, isFront: false, element: nil, frame: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        model.set([(item(1, 1600, 1000), nil), (item(2, 500, 1000, isShrunk: true), nil)])
+        let host = NSHostingView(rootView: PreviewContent(model: model))
+        // The first in its true shape, the second not narrower than three quarters of its height.
+        #expect(abs(host.fittingSize.width - (208 + 98 + 24 + 6 + 20)) < 2, "\(host.fittingSize)")
+        model.set((1...14).map { (item($0, 1600, 1000), nil) })
+        #expect(model.rows.map(\.count) == [5, 5, 4])
+        // Never higher than three rows, however many windows there are.
+        model.set((1...40).map { (item($0, 1600, 1000), nil) })
+        #expect(model.rows.count == 3)
+    }
+
+    @Test func aShrunkWindowKeepsItsLastPicture() throws {
+        let model = PreviewModel(app: DockApp(id: "a", path: "/"), height: 130, room: 1200)
+        let context = try #require(CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        var item = Windows.Item(id: 1, title: "a", isShrunk: false, isFront: false, element: nil)
+        model.set([(item, context.makeImage())])
+        item.isShrunk = true
+        model.set([(item, nil)])
+        #expect(model.pictures[1] != nil)
+        model.set([])
+        #expect(model.pictures.isEmpty)
+    }
+
+    /// The preview of real windows, made here, as a picture.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DOCK_PREVIEW"] != nil)) func showRealPreview() async throws {
+        let folder = try #require(ProcessInfo.processInfo.environment["DOCK_PREVIEW"])
+        let looks: [(String, NSColor, NSRect)] = [("Entwurf", .systemTeal, NSRect(x: 100, y: 500, width: 900, height: 560)), ("Notizen vom Montag", .systemOrange, NSRect(x: 300, y: 450, width: 420, height: 620)), ("Übersicht", .systemIndigo, NSRect(x: 800, y: 400, width: 1000, height: 420))]
+        let windows = looks.map { title, color, frame in
+            let window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.title = title
+            window.backgroundColor = color
+            window.orderFrontRegardless()
+            return window
+        }
+        try await Task.sleep(for: .milliseconds(600))
+        let start = CACurrentMediaTime(), found = await Windows.shared.all(of: .current, largest: 520), time = CACurrentMediaTime() - start
+        print("PREVIEW \(found.count) windows, \(found.filter { $0.1 != nil }.count) pictures in \(Int(time * 1000)) ms")
+        let model = PreviewModel(app: DockApp(id: "com.apple.Notes", path: "/System/Applications/Notes.app"), height: 130, room: 1200)
+        model.set(found.filter { item, _ in looks.contains { $0.0 == item.title } })
+        let host = NSHostingView(rootView: PreviewContent(model: model))
+        let panel = NSWindow(contentRect: NSRect(origin: NSPoint(x: 700, y: 110), size: host.fittingSize), styleMask: .borderless, backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.level = .popUpMenu
+        panel.appearance = NSAppearance(named: .darkAqua)
+        panel.contentView = host
+        panel.orderFrontRegardless()
+        try await Task.sleep(for: .milliseconds(300))
+        let place = try #require(model.windows.first.flatMap { model.places[$0.id] })
+        model.move(to: CGPoint(x: place.midX, y: place.midY))
+        #expect(model.pointed == model.windows.first?.id)
+        try await Task.sleep(for: .milliseconds(300))
+        let frame = panel.frame.insetBy(dx: -20, dy: -20), capture = Process()
+        capture.executableURL = URL(filePath: "/usr/sbin/screencapture")
+        capture.arguments = ["-x", "-R\(Int(frame.minX)),\(Int(NSScreen.screens[0].frame.height - frame.maxY)),\(Int(frame.width)),\(Int(frame.height))", folder + "/preview.png"]
+        try capture.run()
+        capture.waitUntilExit()
+        panel.close()
+        for window in windows { window.close() }
     }
 
     /// Pictures at given places of the pointer on a plain background, to lay over pictures of Apple's Dock.

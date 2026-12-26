@@ -7,7 +7,8 @@ import ScreenCaptureKit
 final class Windows {
     static let shared = Windows()
 
-    struct Item { var id: Int, title: String, isShrunk: Bool, isFront: Bool, element: AXUIElement }
+    /// `element` is missing for windows on other desktops, which macOS does not list. `frame` counts from the upper left corner.
+    struct Item: Identifiable { var id: Int, title: String, isShrunk: Bool, isFront: Bool, element: AXUIElement?, process: pid_t = 0, frame: CGRect? = nil, isElsewhere = false }
 
     private(set) var shrunk: [DockWindow] = []
     private(set) var pictures: [Int: NSImage] = [:]
@@ -100,9 +101,22 @@ final class Windows {
     }
 
     func close(_ item: Item) {
-        guard let button = Self.value(item.element, "AXCloseButton") else { return }
+        guard let element = item.element, let button = Self.value(element, "AXCloseButton") else { return }
         AXUIElementPerformAction(button as! AXUIElement, "AXPress" as CFString)
         update()
+    }
+
+    func shrink(_ item: Item) {
+        guard let element = item.element else { return }
+        AXUIElementSetAttributeValue(element, "AXMinimized" as CFString, item.isShrunk ? kCFBooleanFalse : kCFBooleanTrue)
+        update()
+    }
+
+    func fillScreen(_ item: Item, of app: DockApp) {
+        guard let element = item.element else { return }
+        show(item, of: app)
+        let isFull = Self.value(element, "AXFullScreen") as? Bool == true
+        AXUIElementSetAttributeValue(element, "AXFullScreen" as CFString, isFull ? kCFBooleanFalse : kCFBooleanTrue)
     }
 
     private func raise(_ element: AXUIElement, _ app: DockApp) {
@@ -120,21 +134,41 @@ final class Windows {
         NotificationCenter.default.post(name: .picturesChanged, object: nil)
     }
 
-    func picture(of item: Item) async -> NSImage? {
+    /// All windows of an app, those on other desktops as well, with a picture of each if the user allows that.
+    func all(of app: NSRunningApplication, largest: CGFloat) async -> [(Item, CGImage?)] {
+        var items = list(of: app)
+        guard Self.maySeePictures, let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false) else { return items.map { ($0, nil) } }
+        let known = Set(items.map(\.id)), own = content.windows.filter { $0.owningApplication?.processID == app.processIdentifier && $0.windowLayer == 0 && $0.frame.width >= 100 && $0.frame.height >= 60 }
+        for index in items.indices { items[index].frame = own.first { Int($0.windowID) == items[index].id }?.frame }
+        for window in own where !known.contains(Int(window.windowID)) {
+            guard let title = window.title, !title.isEmpty, window.isOnScreen ? !Self.isAllowed : OtherDesktops.has(window.windowID) else { continue }
+            items.append(Item(id: Int(window.windowID), title: title, isShrunk: false, isFront: false, element: nil, process: app.processIdentifier, frame: window.frame, isElsewhere: !window.isOnScreen))
+        }
+        // At the same time, because each one takes a moment.
+        let tasks = items.map { item in Task { await Self.image(of: item.id, in: content, largest: largest) } }
+        var found: [(Item, CGImage?)] = []
+        for (item, task) in zip(items, tasks) { found.append((item, await task.value)) }
+        return found
+    }
+
+    func picture(of item: Item, largest: CGFloat) async -> CGImage? {
         guard item.id != 0, Self.maySeePictures, let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false) else { return nil }
-        return await Self.picture(of: item.id, in: content)
+        return await Self.image(of: item.id, in: content, largest: largest)
     }
 
     private static func picture(of id: Int, in content: SCShareableContent) async -> NSImage? {
+        await image(of: id, in: content, largest: 512).map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
+    }
+
+    private static func image(of id: Int, in content: SCShareableContent, largest: CGFloat) async -> CGImage? {
         guard let source = content.windows.first(where: { Int($0.windowID) == id }), source.frame.width > 1 else { return nil }
         let options = SCStreamConfiguration()
-        let scale = min(1, 512 / max(source.frame.width, source.frame.height))
+        let scale = min(2, largest / max(source.frame.width, source.frame.height))
         options.width = Int(source.frame.width * scale)
         options.height = Int(source.frame.height * scale)
         options.showsCursor = false
         options.ignoreShadowsSingleWindow = true
-        guard let picture = try? await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: source), configuration: options) else { return nil }
-        return NSImage(cgImage: picture, size: NSSize(width: picture.width, height: picture.height))
+        return try? await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: source), configuration: options)
     }
 
     // MARK: For the menu of an app
@@ -152,8 +186,9 @@ final class Windows {
     }
 
     func show(_ item: Item, of app: DockApp) {
-        if item.isShrunk { AXUIElementSetAttributeValue(item.element, "AXMinimized" as CFString, kCFBooleanFalse) }
-        raise(item.element, app)
+        guard let element = item.element else { return OtherDesktops.bring(item) }
+        if item.isShrunk { AXUIElementSetAttributeValue(element, "AXMinimized" as CFString, kCFBooleanFalse) }
+        raise(element, app)
         update()
     }
 
@@ -175,3 +210,42 @@ final class Windows {
 }
 
 extension Notification.Name { static let picturesChanged = Notification.Name("PicturesChanged") }
+
+/// Windows on other desktops. macOS has no public way to ask for them or to go there. If a later macOS takes these functions
+/// away, such windows are simply not shown.
+enum OtherDesktops {
+    private typealias Connection = @convention(c) () -> Int32
+    private typealias Spaces = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
+    private typealias Process = @convention(c) (pid_t, UnsafeMutablePointer<ProcessSerialNumber>) -> OSStatus
+    private typealias Front = @convention(c) (UnsafeMutablePointer<ProcessSerialNumber>, UInt32, UInt32) -> CGError
+    private typealias Post = @convention(c) (UnsafeMutablePointer<ProcessSerialNumber>, UnsafeMutablePointer<UInt8>) -> CGError
+
+    private static let light = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY)
+    private static func function<T>(_ name: String, _ type: T.Type) -> T? { dlsym(light, name).map { unsafeBitCast($0, to: T.self) } }
+    private static let connection = function("SLSMainConnectionID", Connection.self), spaces = function("SLSCopySpacesForWindows", Spaces.self)
+    private static let front = function("_SLPSSetFrontProcessWithOptions", Front.self), post = function("SLPSPostEventRecordTo", Post.self)
+    private static let process = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "GetProcessForPID").map { unsafeBitCast($0, to: Process.self) }
+
+    /// Windows that are on no desktop at all are tabs behind others, or were never shown.
+    static func has(_ window: UInt32) -> Bool {
+        guard let connection, let spaces, front != nil, process != nil else { return false }
+        return (spaces(connection(), 7, [window] as CFArray)?.takeRetainedValue() as? [Int])?.isEmpty == false
+    }
+
+    /// Goes to the desktop of this window and puts it in front.
+    static func bring(_ item: Windows.Item) {
+        guard let front, let process else { return }
+        var number = ProcessSerialNumber(), window = UInt32(item.id)
+        guard process(item.process, &number) == noErr, front(&number, window, 0x200) == .success, let post else { return }
+        // A click that hits nothing makes it the window that gets the keys.
+        var bytes = [UInt8](repeating: 0, count: 0xf8)
+        bytes[0x04] = 0xf8
+        bytes[0x3a] = 0x10
+        withUnsafeBytes(of: &window) { bytes.replaceSubrange(0x3c..<0x40, with: $0) }
+        for index in 0x20..<0x30 { bytes[index] = 0xff }
+        for kind: UInt8 in [1, 2] {
+            bytes[0x08] = kind
+            _ = post(&number, &bytes)
+        }
+    }
+}

@@ -35,7 +35,9 @@ private struct SettingsView: View {
     @AppStorage(Choices.dotsKey) private var dots = true
     @AppStorage(Choices.recentKey) private var recent = false
     @AppStorage(Choices.everyScreenKey) private var everyScreen = true
-    @AppStorage(Choices.previewsKey) private var previews = false
+    @AppStorage(Choices.previewsKey) private var previews = true
+    @AppStorage(Choices.peekKey) private var peeks = true
+    @AppStorage(Choices.previewHeightKey) private var previewHeight = 130.0
     @StateObject private var system = SystemState()
 
     var body: some View {
@@ -64,6 +66,14 @@ private struct SettingsView: View {
                 Toggle(isOn: $previews) {
                     Text(text("Show windows when pointing at an app"))
                     Text(text("Needs both permissions below. Without Screen Recording you see icons instead of pictures."))
+                }
+                if previews {
+                    Picker(text("Size of the pictures"), selection: $previewHeight) {
+                        Text(text("Small")).tag(100.0)
+                        Text(text("Medium")).tag(130.0)
+                        Text(text("Large")).tag(180.0)
+                    }
+                    Toggle(text("Show the window in full size when pointing at its picture"), isOn: $peeks)
                 }
                 Toggle(isOn: Binding { system.hidesApple } set: { AppleDockKeeper.isWanted = $0; system.refresh() }) {
                     Text(text("Hide Apple’s Dock"))
