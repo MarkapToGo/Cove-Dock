@@ -12,7 +12,7 @@ final class OpenApps: NSObject {
     private(set) var starting: Set<String> = []
     private var watch: NSKeyValueObservation?
     /// Icons as they are drawn, for all Docks together, and when the app was last changed.
-    private var drawn: [String: (size: CGFloat, version: String, picture: CGImage)] = [:]
+    private var drawn: [String: (size: CGFloat, version: String, picture: AnyObject)] = [:]
     private var settings: [NSKeyValueObservation] = [], trash: TrashWatch?
 
     func start() {
@@ -129,10 +129,13 @@ final class OpenApps: NSObject {
     }
 
     /// The picture for a layer, twice as large as `size` for sharp screens. Kept, because reading an icon takes far longer than drawing it.
-    func picture(of entry: DockEntry, size: CGFloat) -> CGImage? {
+    func picture(of entry: DockEntry, size: CGFloat) -> AnyObject? {
         guard let (key, version) = version(of: entry) else { return nil }
         if let known = drawn[key], known.size == size, known.version == version { return known.picture }
-        guard let icon = icon(of: entry), let picture = Self.draw(icon, Int(size * 2)) else { return nil }
+        guard let icon = icon(of: entry)?.copy() as? NSImage else { return nil }
+        icon.size = NSSize(width: size, height: size)
+        // The format of macOS itself: drawn into a plain picture, white icons would turn slightly grey.
+        let picture = icon.layerContents(forContentsScale: 2) as AnyObject
         drawn[key] = (size, version, picture)
         return picture
     }
@@ -152,16 +155,6 @@ final class OpenApps: NSObject {
         case .trash: return ("trash", "\(TrashWatch.isFull)")
         case .separator: return nil
         }
-    }
-
-    private static func draw(_ icon: NSImage, _ pixels: Int) -> CGImage? {
-        guard let space = CGColorSpace(name: CGColorSpace.displayP3), let context = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
-        context.interpolationQuality = .high
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
-        icon.draw(in: NSRect(x: 0, y: 0, width: pixels, height: pixels))
-        NSGraphicsContext.restoreGraphicsState()
-        return context.makeImage()
     }
 
     func icon(of entry: DockEntry) -> NSImage? {

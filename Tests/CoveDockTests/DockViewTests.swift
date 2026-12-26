@@ -333,11 +333,19 @@ import Testing
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? files.removeItem(at: folder) }
         let app = folder.appending(path: "Thing.app"), entry = DockEntry.app(DockApp(id: "test.thing", path: app.path))
-        func pixels() throws -> CFData { try #require(OpenApps.shared.picture(of: entry, size: 64)?.dataProvider?.data) }
+        func pixels() throws -> Data {
+            let picture = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 64, pixelsHigh: 64, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 256, bitsPerPixel: 32)
+            let context = try #require(picture.flatMap(NSGraphicsContext.init(bitmapImageRep:))), layer = CALayer()
+            layer.frame = NSRect(x: 0, y: 0, width: 64, height: 64)
+            layer.contents = try #require(OpenApps.shared.picture(of: entry, size: 64))
+            layer.render(in: context.cgContext)
+            return Data(bytes: try #require(picture?.bitmapData), count: 64 * 256)
+        }
         let missing = try pixels()
         try files.copyItem(at: URL(filePath: "/System/Applications/Notes.app"), to: app)
         let first = try pixels()
         #expect(first != missing)
+        #expect(first.contains { $0 != 0 } && missing.contains { $0 != 0 })
         #expect(OpenApps.shared.picture(of: entry, size: 64) === OpenApps.shared.picture(of: entry, size: 64), "drawn only once")
         try files.removeItem(at: app)
         #expect(try pixels() == missing)

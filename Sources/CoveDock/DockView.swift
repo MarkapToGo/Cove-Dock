@@ -315,11 +315,14 @@ final class DockView: NSView {
         let bar = rect(middle: (start + stop) / 2, away: bottom, length: stop - start, height: layout.thickness)
         // Setting it again makes macOS build the glass anew, even if it is the same.
         if glass.frame != bar || glass.cornerRadius != layout.radius {
-            glass.cornerRadius = layout.radius
+            if glass.cornerRadius != layout.radius { glass.cornerRadius = layout.radius }
             glass.frame = bar
             rimHolder.frame = bar
-            rim.frame = rimHolder.bounds
-            rim.cornerRadius = layout.radius
+            // The rim shows only its upper and lower line, so it may be too long. Then it rarely changes its size, which is what costs time.
+            let long = ((stop - start) / 300).rounded(.up) * 300 + 100, bounds = rimHolder.bounds
+            let place = side == .bottom ? bounds.insetBy(dx: (bounds.width - long) / 2, dy: 0) : bounds.insetBy(dx: 0, dy: (bounds.height - long) / 2)
+            if rim.frame.size != place.size { rim.frame = place } else if rim.frame != place { rim.setFrameOrigin(place.origin) }
+            if rim.cornerRadius != layout.radius { rim.cornerRadius = layout.radius }
             rimMask.fit(rimHolder.bounds.size, radius: layout.radius, isUpright: side != .bottom)
         }
         glass.tune()
