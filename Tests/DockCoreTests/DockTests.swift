@@ -33,6 +33,20 @@ struct LayoutTests {
         }
     }
 
+    /// Filmed on Apple's Dock with eleven apps and the Trash, 70 large, growing to 100: pointer, left end, right end, middles of the apps.
+    @Test(arguments: [
+        (0.0, -529.0, 528.0, [-482, -408, -334, -257.5, -171.5, -74, 29, 129, 220.5, 300, 374]),
+        (-186, -529, 528, [-481.5, -401, -309, -208, -105.5, -8, 76, 152, 226, 300, 374]), (200, -529, 528, [-482, -407.5, -333.5, -260, -185.5, -112, -33.5, 56, 155.5, 259.5, 357.5]),
+        (-433, -481, 528, []), (-362, -507, 528, []), (288, -529, 524, []), (376, -529, 502, []), (429, -529, 484, []),
+    ] as [(Double, Double, Double, [Double])])
+    func growsLikeApplesDock(pointer: Double, left: Double, right: Double, middles: [Double]) {
+        let layout = DockLayout(tile: 70, largest: 100), slots = Array(repeating: DockLayout.Slot.icon, count: 11) + [.separator, .icon]
+        #expect(layout.length(of: slots) == 940 && layout.thickness == 90)
+        let places = layout.places(slots, pointer: pointer, strength: 1)
+        #expect(abs(places[0].start - layout.side - left) <= 1.5 && abs(places[12].end + layout.side - right) <= 1.5)
+        for (place, middle) in zip(places, middles) { #expect(abs(place.middle - middle) <= 1.2) }
+    }
+
     @Test func emptyDockIsFine() { #expect(layout.places([], pointer: 3, strength: 1).isEmpty) }
 }
 

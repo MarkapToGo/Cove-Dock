@@ -18,10 +18,20 @@ public struct DockLayout: Equatable, Sendable {
 
     public init(tile: CGFloat, largest: CGFloat) { self.tile = tile; self.largest = max(tile, largest) }
 
-    /// Space between two icons, and between the icons and the edge of the Dock. Measured on Apple's Dock, as is the space around a separator.
-    public var gap: CGFloat { (tile * 0.053).rounded() }
-    public var padding: CGFloat { (tile * 0.12).rounded() }
+    // All of this was measured on Apple's Dock (macOS 27.4) at nineteen sizes. Its spaces change in steps, not evenly.
+
+    /// Space between two icons.
+    public var gap: CGFloat { tile < 48 ? 2 : tile < 128 ? 4 : 6 }
+    /// Above and below the icons.
+    public var padding: CGFloat { tile < 48 ? 7 : tile < 128 ? 10 : 11 }
+    /// Before the first and after the last icon.
+    public var side: CGFloat { tile < 32 ? 7 : tile < 48 ? 4 : tile < 128 ? 9 : 10 }
+    public var radius: CGFloat { tile < 32 ? 11 : tile < 48 ? 14 : tile < 60 ? 21 : tile < 128 ? 27 : 47 }
     public var thickness: CGFloat { tile + 2 * padding }
+    public var dot: CGFloat { tile < 32 ? 3 : 4 }
+    /// How long the line of a separator is.
+    public var line: CGFloat { (tile * 0.8 + 10).rounded() }
+
     /// The largest icons with which everything still fits, as in Apple's Dock.
     public func fitting(_ slots: [Slot], in length: CGFloat) -> DockLayout {
         var layout = self
@@ -29,11 +39,9 @@ public struct DockLayout: Equatable, Sendable {
         return layout
     }
 
-    public func length(of slots: [Slot]) -> CGFloat { slots.reduce(0) { $0 + length($1) } + 2 * padding }
+    public func length(of slots: [Slot]) -> CGFloat { slots.reduce(0) { $0 + length($1) } + 2 * side }
 
-    public var radius: CGFloat { (thickness * 0.3).rounded() }
-
-    private func length(_ slot: Slot) -> CGFloat { slot == .icon ? tile + gap : (tile * 0.5).rounded() }
+    private func length(_ slot: Slot) -> CGFloat { slot == .icon ? tile + gap : 2 * (tile * 0.21).rounded() + gap }
 
     /// `presence` goes from 0 to 1 while something appears or leaves.
     public func resting(_ slots: [Slot], presence: [CGFloat]? = nil) -> [Place] {
@@ -45,27 +53,17 @@ public struct DockLayout: Equatable, Sendable {
         }
     }
 
-    /// The icons grow around the pointer, and what is under the pointer stays there. `strength` goes from 0 (resting) to 1.
+    /// Three icons to each side of the pointer grow. Everything is pushed away from the pointer along a sine, so
+    /// whatever is further away moves by the same amount and both ends of the Dock stand still. Exactly as in Apple's Dock.
+    /// `strength` goes from 0 (resting) to 1.
     public func places(_ slots: [Slot], presence: [CGFloat]? = nil, pointer: CGFloat?, strength: CGFloat) -> [Place] {
         let resting = resting(slots, presence: presence)
-        guard let pointer, strength > 0, largest > tile, let first = resting.first, let last = resting.last else { return resting }
-        let point = min(max(pointer, first.start), last.end)
-        let range = 3 * (tile + gap)
-        var places = zip(slots, resting).map { slot, place in
-            var place = place
-            let distance = abs(place.middle - point)
-            if slot == .icon, distance < range {
-                let extra = (largest - tile) * strength * (1 + cos(.pi * distance / range)) / 2 * (place.size / tile)
-                place.size += extra
-                place.length += extra
-            }
-            return place
+        guard let pointer, strength > 0, largest > tile else { return resting }
+        let range = 3 * (tile + gap), push = (largest - tile) / (2 * sin(.pi / 12)) * strength
+        func moved(_ point: CGFloat) -> CGFloat { point + push * sin(min(max((point - pointer) / range, -1), 1) * .pi / 2) }
+        return zip(slots, resting).map { slot, place in
+            let start = moved(place.start), length = moved(place.end) - start
+            return Place(start: start, length: length, size: place.size + (slot == .icon ? length - place.length : 0))
         }
-        let under = resting.firstIndex { point <= $0.end } ?? resting.count - 1
-        let share = resting[under].length > 0 ? (point - resting[under].start) / resting[under].length : 0
-        places[under].start = point - share * places[under].length
-        for index in places.indices.dropFirst(under + 1) { places[index].start = places[index - 1].end }
-        for index in places.indices.prefix(under).reversed() { places[index].start = places[index + 1].start - places[index].length }
-        return places
     }
 }

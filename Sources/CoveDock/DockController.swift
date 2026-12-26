@@ -4,12 +4,15 @@ import DockCore
 /// The Dock of one screen: a see-through window at the edge that lets every click through, except on the Dock itself.
 final class DockController {
     private let screen: NSRect
+    /// The menu bar. On the left and right Apple's Dock stands in the middle of what is below it.
+    private let menuBar: CGFloat
     private let panel: NSPanel
     let view: DockView
     private var leaving: Task<Void, Never>?
 
     init(screen: NSScreen) {
         self.screen = screen.frame
+        menuBar = screen.frame.maxY - screen.visibleFrame.maxY
         panel = DockPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         view = DockView(frame: .zero, layout: Choices.layout, side: Choices.side)
         panel.isOpaque = false
@@ -38,8 +41,8 @@ final class DockController {
         let depth = layout.largest + layout.thickness + 90
         let frame = switch side {
         case .bottom: NSRect(x: screen.minX, y: screen.minY, width: screen.width, height: min(depth, screen.height))
-        case .left: NSRect(x: screen.minX, y: screen.minY, width: depth + 260, height: screen.height)
-        case .right: NSRect(x: screen.maxX - depth - 260, y: screen.minY, width: depth + 260, height: screen.height)
+        case .left: NSRect(x: screen.minX, y: screen.minY, width: depth + 260, height: screen.height - menuBar)
+        case .right: NSRect(x: screen.maxX - depth - 260, y: screen.minY, width: depth + 260, height: screen.height - menuBar)
         }
         if panel.frame != frame { panel.setFrame(frame, display: false) }
         view.apply(layout, side: side)
@@ -91,8 +94,8 @@ final class DockController {
         let edge: CGFloat = AppleDockKeeper.isHidden ? 2 : 5
         let (away, along) = switch view.side {
         case .bottom: (point.y - screen.minY, point.x - screen.midX)
-        case .left: (point.x - screen.minX, point.y - screen.midY)
-        case .right: (screen.maxX - point.x, point.y - screen.midY)
+        case .left: (point.x - screen.minX, point.y - panel.frame.midY)
+        case .right: (screen.maxX - point.x, point.y - panel.frame.midY)
         }
         let isAtEdge = NSMouseInRect(point, screen.insetBy(dx: -1, dy: -1), false) && away < edge && abs(along) < view.restingLength / 2
         let isInside = panel.isVisible && view.isShown && NSMouseInRect(point, screen, false) && view.contains(here)

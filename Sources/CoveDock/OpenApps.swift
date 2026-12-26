@@ -116,7 +116,17 @@ final class OpenApps: NSObject {
         case .window(let window): return icon(window.app.path)
         case .trash:
             let isFull = UserDefaults(suiteName: "com.apple.dock")?.bool(forKey: "trash-full") == true
-            return NSImage(named: isFull ? NSImage.trashFullName : NSImage.trashEmptyName)
+            // Its look follows the look of the icons, not that of the windows, as in Apple's Dock.
+            let theme = UserDefaults.standard.string(forKey: "AppleIconAppearanceTheme") ?? ""
+            let isDark = theme.hasSuffix("Dark") || theme.hasSuffix("Automatic") && NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            guard let icon = NSImage(named: isFull ? NSImage.trashFullName : NSImage.trashEmptyName) else { return nil }
+            let size = NSSize(width: 256, height: 256), picture = NSImage(size: size)
+            NSAppearance(named: isDark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+                picture.lockFocus()
+                icon.draw(in: NSRect(origin: .zero, size: size))
+                picture.unlockFocus()
+            }
+            return picture
         case .separator: return nil
         }
     }

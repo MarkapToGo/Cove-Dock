@@ -198,6 +198,38 @@ import Testing
         try picture(window, folder, "previews")
     }
 
+    /// Pictures at given places of the pointer on a plain background, to lay over pictures of Apple's Dock.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DOCK_COMPARE"] != nil)) func compare() throws {
+        let environment = ProcessInfo.processInfo.environment, folder = environment["DOCK_COMPARE"]!, screen = NSScreen.screens[0].frame
+        let frame = NSRect(x: 0, y: 0, width: screen.width, height: 330)
+        func window(_ color: NSColor) -> NSWindow {
+            let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.backgroundColor = color
+            window.isOpaque = color != .clear
+            window.level = .floating
+            window.setFrame(frame, display: true)
+            window.orderFrontRegardless()
+            return window
+        }
+        let back = window(NSColor(srgbRed: 0.1, green: 0.8, blue: 0.3, alpha: 1)), front = window(.clear)
+        defer { back.orderOut(nil); front.orderOut(nil) }
+        let view = DockView(frame: NSRect(origin: .zero, size: frame.size), layout: DockLayout(tile: 70, largest: 100))
+        front.contentView = view
+        view.show((environment["DOCK_APPS"] ?? "").split(separator: ":").map { .app(DockApp(id: "test.\($0)", path: String($0))) } + [.separator(1), .trash])
+        view.isShown = true
+        for tile in view.tiles where tile.entry.app != nil { tile.dot.isHidden = false }
+        for place in [nil, 0.0, -186, 200, 376, -450] {
+            view.pointer = place.map { NSPoint(x: view.bounds.midX + $0, y: 51) }
+            RunLoop.main.run(until: .now + 0.8)
+            let tool = Process()
+            tool.executableURL = URL(filePath: "/usr/sbin/screencapture")
+            tool.arguments = ["-x", "-R600,\(Int(screen.height) - 330),1360,330", folder + "/mine\(place.map { String(Int($0)) } ?? "rest").png"]
+            try tool.run()
+            tool.waitUntilExit()
+        }
+    }
+
     @Test func slidesAwayAndTellsWhenItIsGone() {
         let (view, _) = make()
         var isGone = false

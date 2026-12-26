@@ -26,13 +26,14 @@ final class DockView: NSView {
 
     private(set) var side: DockSide
     private var chosen: DockLayout, layout: DockLayout
-    private let glass = NSGlassEffectView(), label = DockLabel(), icons = NSView()
+    private let glass = DockGlass(), rim = DockGlass(isRim: true), rimHolder = NSView(), rimMask = RimMask(), label = DockLabel(), icons = NSView()
     private(set) var tiles: [Tile] = []
     private(set) var places: [DockLayout.Place] = []
     private var link: CADisplayLink?
     private var last: CFTimeInterval = 0
     /// Both go smoothly from 0 to 1: how far the Dock is out, and how far the icons have grown.
-    private var out: CGFloat = 0, strength: CGFloat = 0
+    private var out: CGFloat = 0, growth: CGFloat = 0
+    private var strength: CGFloat { growth * growth * (3 - 2 * growth) }
     /// Kept while the icons shrink again after the pointer has left.
     private var lastPointer: CGFloat = 0
     private var grip: Grip?, holding: Task<Void, Never>?
@@ -53,7 +54,7 @@ final class DockView: NSView {
     var isBusy: Bool { menuTile != nil || grip != nil || dropTile != nil || guest != nil || isHeld }
 
     /// The Dock floats a little above the edge, as Apple's does.
-    let margin: CGFloat = 6
+    let margin: CGFloat = 5
 
     init(frame: NSRect, layout: DockLayout, side: DockSide = .bottom) {
         self.layout = layout
@@ -62,7 +63,10 @@ final class DockView: NSView {
         super.init(frame: frame)
         wantsLayer = true
         icons.wantsLayer = true
-        for view in [glass, icons, label] { addSubview(view) }
+        rimHolder.wantsLayer = true
+        rimHolder.layer?.mask = rimMask.layer
+        rimHolder.addSubview(rim)
+        for view in [glass, rimHolder, icons, label] { addSubview(view) }
         label.isHidden = true
         registerForDraggedTypes([.fileURL])
         setAccessibilityElement(true)
@@ -99,7 +103,7 @@ final class DockView: NSView {
     private var presence: [CGFloat] { tiles.map(\.presence) }
     var restingLength: CGFloat { layout.length(of: slots) }
 
-    private func fit() { layout = chosen.fitting(tiles.filter { !$0.isLeaving }.map { $0.entry.isSeparator ? .separator : .icon }, in: length - 24) }
+    private func fit() { layout = chosen.fitting(tiles.filter { !$0.isLeaving }.map { $0.entry.isSeparator ? .separator : .icon }, in: length - 120) }
 
     // MARK: Contents
 
@@ -160,13 +164,16 @@ final class DockView: NSView {
         let tile = Tile(entry)
         tile.presence = presence
         if entry.isSeparator {
-            tile.icon.backgroundColor = NSColor(white: 1, alpha: 0.28).cgColor
+            // Like the dots, it makes the glass lighter instead of covering it.
+            tile.icon.backgroundColor = NSColor(white: 1, alpha: 0.224).cgColor
+            tile.icon.compositingFilter = "plusL"
         } else {
             drawIcon(tile)
             tile.icon.contentsGravity = .resizeAspect
             tile.icon.minificationFilter = .trilinear
         }
-        tile.dot.backgroundColor = NSColor(white: 1, alpha: 0.85).cgColor
+        tile.dot.backgroundColor = NSColor(white: 1, alpha: 0.443).cgColor
+        tile.dot.compositingFilter = "plusL"
         tile.badge.backgroundColor = NSColor.systemRed.cgColor
         tile.badge.isHidden = true
         tile.number.foregroundColor = .white
@@ -230,7 +237,13 @@ final class DockView: NSView {
         var gone: Tile?
         if case .move(let tile, let isOut) = grip { isDragging = true; if isOut { gone = tile } }
         approach(&out, isShown ? 1 : 0, 16)
-        approach(&strength, (pointer != nil || menuTile != nil) && !isDragging ? 1 : 0, 18)
+        // Apple's icons take a tenth of a second to grow, softly at both ends.
+        let goal: CGFloat = (pointer != nil || menuTile != nil) && !isDragging ? 1 : 0
+        if growth != goal {
+            let step = isCalm ? 1 : time / 0.11
+            growth = goal > growth ? min(growth + step, 1) : max(growth - step, 0)
+            isMoving = true
+        }
         for tile in tiles {
             approach(&tile.presence, tile.isLeaving || tile === gone ? 0 : 1, 16)
             approach(&tile.offset, 0, 16, 0.2)
@@ -258,11 +271,20 @@ final class DockView: NSView {
         CATransaction.setDisableActions(true)
         icons.frame = bounds
         glass.cornerRadius = layout.radius
-        glass.frame = rect(middle: (first.start + end.end) / 2, away: bottom, length: end.end - first.start + 2 * layout.padding, height: layout.thickness)
+        // Whole points, because the glass would otherwise be drawn a little beside its own edge.
+        // Its dark rim lies outside of it, so it is a point shorter at both ends.
+        let (start, stop) = ((first.start - layout.side).rounded() + 1, (end.end + layout.side).rounded() - 1)
+        glass.frame = rect(middle: (start + stop) / 2, away: bottom, length: stop - start, height: layout.thickness)
+        rimHolder.frame = glass.frame
+        rim.frame = rimHolder.bounds
+        rim.cornerRadius = layout.radius
+        rimMask.fit(rimHolder.bounds.size, radius: layout.radius, isUpright: side != .bottom)
+        glass.tune()
+        rim.tune()
         for (tile, place) in zip(tiles, places) {
             let middle = place.middle + tile.offset
             if tile.entry.isSeparator {
-                tile.icon.frame = rect(middle: middle, away: bottom + layout.padding + layout.tile * 0.1, length: 1, height: layout.tile * 0.8)
+                tile.icon.frame = rect(middle: middle.rounded(.down) + 0.5, away: bottom + (layout.thickness - layout.line) / 2, length: 1, height: layout.line)
                 tile.icon.opacity = Float(tile.presence)
                 continue
             }
@@ -289,8 +311,8 @@ final class DockView: NSView {
             tile.icon.opacity = tile === guest ? 0.4 : isDark ? 0.6 : 1
             tile.icon.zPosition = { if case .move(let moved, _) = grip { moved === tile } else { false } }() ? 5 : 0
             tile.corner.frame = NSRect(x: frame.width * 0.62, y: 0, width: frame.width * 0.38, height: frame.width * 0.38)
-            let dot = max(3, (layout.tile * 0.06).rounded())
-            tile.dot.frame = rect(middle: middle, away: bottom + (layout.padding - dot) / 2, length: dot, height: dot)
+            let dot = layout.dot
+            tile.dot.frame = rect(middle: middle, away: bottom + 4, length: dot, height: dot)
             tile.dot.cornerRadius = dot / 2
             if !tile.badge.isHidden { placeBadge(tile, on: frame) }
         }
@@ -322,9 +344,9 @@ final class DockView: NSView {
         guard grip == nil || dropTile != nil, menuTile == nil, !isHeld, out > 0.6, let tile = dropTile ?? pointer.flatMap(tile(at:)), !tile.entry.isSeparator else { label.isHidden = true; return }
         let icon = tile.icon.frame
         let point = switch side {
-        case .bottom: NSPoint(x: icon.midX, y: icon.maxY + 6)
-        case .left: NSPoint(x: icon.maxX + 6, y: icon.midY)
-        case .right: NSPoint(x: icon.minX - 6, y: icon.midY)
+        case .bottom: NSPoint(x: icon.midX, y: icon.maxY + 3)
+        case .left: NSPoint(x: icon.maxX + 3, y: icon.midY)
+        case .right: NSPoint(x: icon.minX - 3, y: icon.midY)
         }
         label.show(OpenApps.shared.name(of: tile.entry), at: point, side: side, in: bounds)
     }
@@ -336,7 +358,7 @@ final class DockView: NSView {
         let bar = glass.frame, here = along(point)
         guard let first = places.first, let end = places.last, away(point) >= 0 else { return false }
         let top = side == .bottom ? bar.maxY : side == .left ? bar.maxX : bounds.width - bar.minX
-        if away(point) <= top { return here >= first.start - layout.padding && here <= end.end + layout.padding }
+        if away(point) <= top { return here >= first.start - layout.side && here <= end.end + layout.side }
         guard let index = places.firstIndex(where: { here >= $0.start && here < $0.end }) else { return false }
         return away(point) <= top - layout.thickness + layout.padding + places[index].size
     }
@@ -525,7 +547,10 @@ final class DockView: NSView {
 
 /// The name above an icon: a dark bubble with a small tip, as in Apple's Dock.
 final class DockLabel: NSVisualEffectView {
-    private let name = NSTextField(labelWithString: "")
+    private let name = PlainText(labelWithString: "")
+
+    /// Vibrancy would make the letters bolder than in Apple's Dock.
+    private final class PlainText: NSTextField { override var allowsVibrancy: Bool { false } }
     private static let tip: CGFloat = 7
 
     init() {
@@ -533,8 +558,8 @@ final class DockLabel: NSVisualEffectView {
         material = .hudWindow
         blendingMode = .behindWindow
         state = .active
-        name.font = .systemFont(ofSize: 13)
-        name.textColor = .labelColor
+        name.font = .systemFont(ofSize: 14)
+        name.textColor = NSColor(white: 1, alpha: 0.88)
         name.alignment = .center
         addSubview(name)
     }
@@ -546,7 +571,7 @@ final class DockLabel: NSVisualEffectView {
         let tip = Self.tip
         if name.stringValue != title { name.stringValue = title }
         let size = name.intrinsicContentSize
-        let bubble = NSSize(width: ceil(size.width) + 24, height: ceil(size.height) + 8)
+        let bubble = NSSize(width: ceil(size.width) + 26, height: 25)
         var frame = switch side {
         case .bottom: NSRect(x: point.x - bubble.width / 2, y: point.y, width: bubble.width, height: bubble.height + tip)
         case .left: NSRect(x: point.x, y: point.y - bubble.height / 2, width: bubble.width + tip, height: bubble.height)
@@ -561,9 +586,20 @@ final class DockLabel: NSVisualEffectView {
         name.frame = NSRect(x: inner.minX, y: inner.minY + (inner.height - size.height) / 2, width: inner.width, height: size.height)
         maskImage = NSImage(size: frame.size, flipped: false) { _ in
             let path = NSBezierPath(roundedRect: inner, xRadius: inner.height / 2, yRadius: inner.height / 2)
-            path.move(to: end)
-            if side == .bottom { path.line(to: NSPoint(x: end.x + tip, y: tip + 1)); path.line(to: NSPoint(x: end.x - tip, y: tip + 1)) }
-            else { let x = side == .left ? tip + 1 : inner.width - 1; path.line(to: NSPoint(x: x, y: end.y - tip)); path.line(to: NSPoint(x: x, y: end.y + tip)) }
+            // The tip flows out of the bubble and is round at its end.
+            func point(_ along: CGFloat, _ away: CGFloat) -> NSPoint {
+                switch side {
+                case .bottom: NSPoint(x: end.x + along, y: away)
+                case .left: NSPoint(x: away, y: end.y + along)
+                case .right: NSPoint(x: frame.width - away, y: end.y + along)
+                }
+            }
+            path.move(to: point(-9, tip + 1))
+            path.line(to: point(-9, tip))
+            path.curve(to: point(-2.5, 1), controlPoint1: point(-6, tip), controlPoint2: point(-4, 2))
+            path.curve(to: point(2.5, 1), controlPoint1: point(-1, 0), controlPoint2: point(1, 0))
+            path.curve(to: point(9, tip), controlPoint1: point(4, 2), controlPoint2: point(6, tip))
+            path.line(to: point(9, tip + 1))
             path.close()
             NSColor.black.setFill()
             path.windingRule = .nonZero

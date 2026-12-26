@@ -73,7 +73,7 @@ private struct SettingsView: View {
                 Button(text("Set Up Like Apple’s Dock")) { Choices.copyApple() }
             }
             Section(text("Permissions")) {
-                permission(text("Accessibility"), text("For shrunk windows in the Dock, and for the windows in the menu of an app."), system.seesWindows) { Windows.ask(); openList("Privacy_Accessibility") }
+                permission(text("Control of other apps"), text("For shrunk windows in the Dock, and for the windows in the menu of an app. In Privacy & Security, open “Override System & App Protections”, click the plus and choose Cove Dock."), system.seesWindows) { Windows.ask(); openList("Privacy") }
                 permission(text("Screen Recording"), text("For small pictures of shrunk windows. Without it you see the icon of the app."), system.seesPictures) { CGRequestScreenCaptureAccess(); openList("Privacy_ScreenCapture") }
             }
         }

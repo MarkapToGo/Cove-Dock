@@ -1,4 +1,3 @@
-"Accessibility" = "Accessibility";
 "Allow …" = "Allow …";
 "Allowed" = "Allowed";
 "Animate opening applications" = "Animate opening applications";
@@ -20,7 +19,6 @@
 "Empty the Trash?" = "Empty the Trash?";
 "Everything in it is deleted for good. This cannot be undone." = "Everything in it is deleted for good. This cannot be undone.";
 "Fan" = "Fan";
-"For shrunk windows in the Dock, and for the windows in the menu of an app." = "For shrunk windows in the Dock, and for the windows in the menu of an app.";
 "For small pictures of shrunk windows. Without it you see the icon of the app." = "For small pictures of shrunk windows. Without it you see the icon of the app.";
 "Force Quit" = "Force Quit";
 "Force “%@” to quit?" = "Force “%@” to quit?";
@@ -85,3 +83,5 @@
 "Open at Login" = "Open at Login";
 "Show windows when pointing at an app" = "Show windows when pointing at an app";
 "Needs both permissions below. Without Screen Recording you see icons instead of pictures." = "Needs both permissions below. Without Screen Recording you see icons instead of pictures.";
+"Control of other apps" = "Control of other apps";
+"For shrunk windows in the Dock, and for the windows in the menu of an app. In Privacy & Security, open “Override System & App Protections”, click the plus and choose Cove Dock." = "For shrunk windows in the Dock, and for the windows in the menu of an app. In Privacy & Security, open “Override System & App Protections”, click the plus and choose Cove Dock.";
