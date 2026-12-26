@@ -273,6 +273,60 @@ import Testing
         #expect(view.places.map(\.size).max()! == large && large > 100)
     }
 
+    @Test(arguments: [DockSide.bottom, .left, .right]) func theDividingLineChangesTheSize(side: DockSide) throws {
+        let before = Choices.tile
+        defer { Choices.tile = before }
+        let (view, window) = make(side: side), line = try #require(view.tiles.firstIndex { $0.entry.isSeparator })
+        let middle = view.places[line].middle
+        func at(_ away: CGFloat) -> NSPoint {
+            switch side {
+            case .bottom: NSPoint(x: view.bounds.midX + middle, y: away)
+            case .left: NSPoint(x: away, y: view.bounds.midY - middle)
+            case .right: NSPoint(x: view.bounds.width - away, y: view.bounds.midY - middle)
+            }
+        }
+        func event(_ type: NSEvent.EventType, _ point: NSPoint, _ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        view.mouseDown(with: try event(.leftMouseDown, at(40)))
+        view.mouseDragged(with: try event(.leftMouseDragged, at(55)))
+        #expect(Choices.tile == 85, "away from the edge is larger")
+        view.mouseDragged(with: try event(.leftMouseDragged, at(20)))
+        #expect(Choices.tile == 50)
+        view.mouseDragged(with: try event(.leftMouseDragged, at(55), .option))
+        #expect(Choices.tile == 64, "Option takes the nearest of 16, 32, 64 and 128")
+        view.mouseDragged(with: try event(.leftMouseDragged, at(75), .option))
+        #expect(Choices.tile == 128)
+        view.mouseDragged(with: try event(.leftMouseDragged, at(900)))
+        #expect(Choices.tile == 128, "never larger than Apple allows")
+        view.mouseUp(with: try event(.leftMouseUp, at(900)))
+        #expect(!view.isBusy)
+    }
+
+    @Test func filesHeldOverAnAppOpenItOnce() async throws {
+        let (view, window) = make(), board = NSPasteboard(name: .init("CoveDockTest.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.writeObjects([URL(filePath: "/etc/hosts") as NSURL])
+        var opened: [DockEntry] = []
+        view.onSpring = { opened.append($0) }
+        // Only passing by.
+        _ = view.draggingEntered(Drag(board, window, point(view, 1)))
+        try await Task.sleep(for: .milliseconds(80))
+        view.draggingExited(nil)
+        try await Task.sleep(for: .seconds(1.5))
+        #expect(opened.isEmpty)
+        // Resting there, with a hand that is not quite still.
+        for step in 0..<20 {
+            let place = point(view, 2)
+            #expect(view.draggingUpdated(Drag(board, window, NSPoint(x: place.x + Double(step % 3), y: place.y))) != [])
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(opened == [view.tiles[2].entry])
+        view.draggingExited(nil)
+        #expect(!view.isBusy)
+    }
+
     @Test func voiceOverFindsAndPressesEveryIcon() throws {
         let (view, _) = make()
         run(view, 0.5)
@@ -318,4 +372,22 @@ import Testing
         try tool.run()
         tool.waitUntilExit()
     }
+}
+
+/// Files dragged from elsewhere, without a mouse.
+@MainActor private final class Drag: NSObject, @MainActor NSDraggingInfo {
+    let draggingPasteboard: NSPasteboard, draggingDestinationWindow: NSWindow?, draggingLocation: NSPoint
+    init(_ board: NSPasteboard, _ window: NSWindow, _ point: NSPoint) { draggingPasteboard = board; draggingDestinationWindow = window; draggingLocation = point }
+    var draggingSourceOperationMask: NSDragOperation { [.copy, .generic, .move] }
+    var draggedImageLocation: NSPoint { draggingLocation }
+    var draggedImage: NSImage? { nil }
+    var draggingSource: Any? { nil }
+    var draggingSequenceNumber: Int { 1 }
+    var draggingFormation: NSDraggingFormation = .default
+    var animatesToDestination = false
+    var numberOfValidItemsForDrop = 1
+    var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+    func slideDraggedImage(to screenPoint: NSPoint) {}
+    func resetSpringLoading() {}
+    func enumerateDraggingItems(options: NSDraggingItemEnumerationOptions, for view: NSView?, classes: [AnyClass], searchOptions: [NSPasteboard.ReadingOptionKey: Any], using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
 }
