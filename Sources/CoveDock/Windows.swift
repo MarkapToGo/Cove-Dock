@@ -48,11 +48,11 @@ final class Windows {
             let found = await Self.find(ask)
             if Task.isCancelled { return }
             let new = found.map(\.0)
-            // In the order in which they were shrunk.
-            let kept = shrunk.filter(new.contains), added = new.filter { !shrunk.contains($0) }
+            let next = DockWindow.following(shrunk, now: new), added = new.filter { !shrunk.contains($0) }
             elements = Dictionary(found.map { ($0.0.id, $0.1.element) }) { first, _ in first }
-            guard kept + added != shrunk else { return }
-            shrunk = kept + added
+            // Two windows are the same if only the title is different, so that is compared as well.
+            guard next != shrunk || next.map(\.title) != shrunk.map(\.title) else { return }
+            shrunk = next
             pictures = pictures.filter { elements[$0.key] != nil }
             NotificationCenter.default.post(name: .dockChanged, object: nil)
             if !added.isEmpty { await takePictures(added) }

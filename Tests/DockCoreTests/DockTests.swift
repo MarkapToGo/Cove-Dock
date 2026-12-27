@@ -162,3 +162,14 @@ struct EdgeTests {
         for side in DockSide.allCases { #expect(!Edges.standing(same, at: side, onAll: true).isEmpty) }
     }
 }
+
+@Suite struct ShrunkWindows {
+    private func window(_ id: Int, _ title: String) -> DockWindow { DockWindow(app: DockApp(id: "a", path: "/a.app"), id: id, title: title) }
+
+    @Test func theyKeepTheirOrderAndShowTheirTitleOfNow() {
+        let after = DockWindow.following([window(3, "c"), window(1, "a"), window(2, "b")], now: [window(1, "new"), window(4, "d"), window(3, "c")])
+        #expect(after.map(\.id) == [3, 1, 4])
+        #expect(after.map(\.title) == ["c", "new", "d"])
+        #expect(DockWindow.following([], now: []).isEmpty)
+    }
+}

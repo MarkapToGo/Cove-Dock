@@ -220,6 +220,21 @@ import Testing
         #expect(!view.hasKeys && ended == 5)
     }
 
+    /// The title of a shrunk window can change, for example with the next song. Its icon stays where it is and shows the new one.
+    @Test func aShrunkWindowShowsItsNewTitle() throws {
+        let (view, _) = make(), app = DockApp(id: "test.Music", path: "/System/Applications/Music.app")
+        func shown(_ title: String) -> [DockEntry] { entries.dropLast() + [.window(DockWindow(app: app, id: 7, title: title)), .trash] }
+        view.show(shown("First song"))
+        run(view, 1)
+        let index = try #require(view.tiles.firstIndex { if case .window = $0.entry { true } else { false } }), tile = view.tiles[index]
+        view.pointer = point(view, index)
+        run(view, 0.5)
+        #expect(view.shownName == "First song")
+        view.show(shown("Second song"))
+        run(view, 0.1)
+        #expect(view.shownName == "Second song" && view.tiles[index] === tile && view.tiles.count == entries.count + 1)
+    }
+
     /// The selected icon has its name next to it, and is the largest one.
     @Test(arguments: [DockSide.bottom, .left, .right], [true, false]) func theSelectionCanBeSeen(side: DockSide, grows: Bool) throws {
         let (view, window) = make(grows: grows, side: side)
@@ -350,7 +365,9 @@ import Testing
             switch Int.random(in: 0..<11, using: &random) {
             case 0:
                 let apps = (all + more).filter { $0.app != nil }.shuffled(using: &random).prefix(.random(in: 0...9, using: &random)), folders = (all + more).filter { if case .folder = $0 { true } else { false } }.shuffled(using: &random).prefix(.random(in: 0...4, using: &random))
-                now = apps + (apps.isEmpty ? [] : [.separator(1)]) + folders + [.trash]
+                // Shrunk windows, some of them with another title than the last time.
+                let windows = (1...4).shuffled(using: &random).prefix(.random(in: 0...3, using: &random)).map { DockEntry.window(DockWindow(app: DockApp(id: "test.Music", path: "/System/Applications/Music.app"), id: $0, title: "Title \(Int.random(in: 0...3, using: &random))")) }
+                now = apps + (apps.isEmpty ? [] : [.separator(1)]) + folders + windows + [.trash]
                 view.show(now)
             case 1, 2: view.pointer = Bool.random(using: &random) ? onDock() : Bool.random(using: &random) ? point() : nil
             case 3: view.isShown.toggle()
@@ -383,6 +400,8 @@ import Testing
         view.show(now)
         run(view, 2)
         #expect(view.tiles.map(\.entry) == now && !view.isBusy)
+        func titles(_ entries: [DockEntry]) -> [String] { entries.compactMap { if case .window(let window) = $0 { window.title } else { nil } } }
+        #expect(titles(view.tiles.map(\.entry)) == titles(now))
         #expect(view.icons.layer?.sublayers?.count == now.count * 4, "every icon has four layers, and none is left of the others")
         #expect(view.tiles.allSatisfy { $0.presence == 1 && $0.offset == 0 && $0.icon.frame.width > 0 })
         #expect(view.shownName == nil)

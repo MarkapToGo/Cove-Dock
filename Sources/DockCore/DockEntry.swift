@@ -16,6 +16,11 @@ public struct DockWindow: Equatable, Hashable, Sendable {
     public init(app: DockApp, id: Int, title: String) { self.app = app; self.id = id; self.title = title }
     public static func == (one: Self, other: Self) -> Bool { one.id == other.id && one.app == other.app }
     public func hash(into hasher: inout Hasher) { hasher.combine(id) }
+
+    /// In the order in which they were shrunk, new ones last, all with the title they have now.
+    public static func following(_ before: [Self], now: [Self]) -> [Self] {
+        before.compactMap { old in now.first { $0 == old } } + now.filter { !before.contains($0) }
+    }
 }
 
 /// One thing in the Dock, from left to right.

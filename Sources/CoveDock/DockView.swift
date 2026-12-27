@@ -161,6 +161,10 @@ final class DockView: NSView {
             tiles = new
             fit()
             slide(from: before)
+        } else {
+            // A window can have another title although it is the same.
+            for (tile, entry) in zip(tiles.filter { !$0.isLeaving }, entries) { tile.entry = entry }
+            if case .window = named?.entry { named = nil }
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
