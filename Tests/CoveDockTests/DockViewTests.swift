@@ -416,6 +416,12 @@ import Testing
         progress.set(path, one, nil)
         progress.set(path, other, nil)
         #expect(progress.value(of: path) == nil)
+        // The end arrives before the last step, and something for a folder that is no longer in the Dock.
+        let late = UUID()
+        progress.set(path, late, nil)
+        progress.set(path, late, 0.9)
+        progress.set("/CoveDockOther", one, 0.4)
+        #expect(progress.value(of: path) == nil && progress.value(of: "/CoveDockOther") == nil)
     }
 
     @Test func desktopsAreReadWithoutFullScreenApps() {

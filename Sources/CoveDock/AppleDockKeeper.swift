@@ -16,7 +16,11 @@ enum AppleDockKeeper {
     /// The wish of the user stays when this Dock is closed, so Apple's is hidden again at the next start.
     static var isWanted: Bool {
         get { UserDefaults.standard.bool(forKey: "HidesApple") }
-        set { UserDefaults.standard.set(newValue, forKey: "HidesApple"); newValue ? hide() : restore() }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "HidesApple")
+            newValue ? hide() : restore()
+            if isHidden { DockKey.take() }
+        }
     }
 
     private static func hide() {

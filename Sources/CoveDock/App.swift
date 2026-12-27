@@ -111,7 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func followSettings() {
         menu.show()
-        FolderProgress.shared.follow(Choices.folders)
+        FolderProgress.shared.follow(Choices.folders.filter(OpenApps.isFolder))
         if AppleDockKeeper.isHidden { DockKey.take() } else { DockKey.giveBack() }
     }
 
@@ -138,7 +138,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// macOS may tell this from another thread.
     @objc private nonisolated func newDay() { Task { @MainActor in for dock in self.docks { dock.view.newDay() } } }
 
-    @objc private func refresh() { for dock in docks { dock.refresh() } }
+    @objc private func refresh() {
+        // Folders come and go with the other icons.
+        FolderProgress.shared.follow(Choices.folders.filter(OpenApps.isFolder))
+        for dock in docks { dock.refresh() }
+    }
 }
 
 extension Notification.Name {
