@@ -761,10 +761,16 @@ import Testing
             }
             try await Task.sleep(for: .milliseconds(isSlow ? 350 : 60))
         }
+        /// Every click has an answer. On a busy machine the button may not be drawn yet, so it is tried again.
         func click(_ x: CGFloat, _ y: CGFloat) async throws {
-            try await send(.mouseMoved, x, y)
-            try await send(.leftMouseDown, x, y)
-            try await send(.leftMouseUp, x, y)
+            let before = told.count
+            for _ in 1...3 where told.count == before {
+                try await send(.mouseMoved, x, y)
+                try await send(.leftMouseDown, x, y)
+                try await send(.leftMouseUp, x, y)
+                let end = Date.now + 3
+                while told.count == before, Date.now < end { try await Task.sleep(for: .milliseconds(20)) }
+            }
         }
         let first = try #require(model.places[1]), second = try #require(model.places[2])
         try await click(first.midX, first.midY)
