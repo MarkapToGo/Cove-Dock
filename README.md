@@ -7,6 +7,8 @@
 **The Dock you know, with your windows in it.**<br>
 It looks and moves like Apple's Dock. Point at an app and you see its windows.
 
+[**Download for Mac**](https://github.com/MarkapToGo/Cove-Dock/releases/latest/download/Cove-Dock.dmg) &nbsp;·&nbsp; [All versions](https://github.com/MarkapToGo/Cove-Dock/releases) &nbsp;·&nbsp; [Report a problem](https://github.com/MarkapToGo/Cove-Dock/issues)
+
 [What it can do](#what-it-can-do) &nbsp;·&nbsp; [Compared with Apple's Dock](#compared-with-apples-dock) &nbsp;·&nbsp; [Install](#install)
 
 <img src="docs/pictures/top.png" width="900" alt="Cove Dock with three live window previews above the icon of Cove, with buttons to close, minimize and quit">
@@ -46,6 +48,8 @@ Cove Dock takes the place of Apple's Dock while it runs, on every screen. It is 
 - **Downloads:** A bar on their folder shows how far they are
 - **Assign To:** Apps open on the desktop you choose
 - **A way back:** ⌥⌘D shows Apple’s Dock
+- **Rounded icons:** Icons of another shape get that of the others. Switch it on in the settings, from version 0.1.1.
+- **Your own icons (beta):** Choose another picture for any app. Switch it on in the settings, from version 0.1.1.
 - **Ten languages:** The same as Cove
 
 </details>
@@ -82,7 +86,7 @@ An open preview needs about 1 % of the processor, and nothing once it is closed.
 - ⌃F3 opens Cove Dock while Apple's Dock is hidden. Otherwise it belongs to Apple's.
 - The bar shows downloads of apps that tell macOS about them.
 - "Assign To" works while Cove Dock runs. It moves an app a moment after it has started.
-- Clock shows the time and Calendar the date. Other icons that apps draw live stay still, because apps give them only to Apple's Dock.
+- Clock shows the time and Calendar the date. Other icons that apps draw live stay still, because apps give them only to Apple's Dock. An app that changes the picture on its own file is noticed.
 - Java games show the icon of their modpack (set with the mod FancyMenu) or that of Minecraft. Cove Dock reads it from the files of the game, whichever launcher you use. Other Java programs show a cup of coffee, unless they were started with an icon.
 - If the Dock is always visible, zoomed windows go behind it: macOS keeps space only for its own Dock.
 
@@ -90,14 +94,15 @@ An open preview needs about 1 % of the processor, and nothing once it is closed.
 
 ## Install
 
-There is no finished download yet. Building it only needs Apple's command line tools with Swift 6.2 or later. If they are missing, `xcode-select --install` gets them.
+1. Download [Cove-Dock.dmg](https://github.com/MarkapToGo/Cove-Dock/releases/latest/download/Cove-Dock.dmg) and open it.
+2. Drag Cove Dock into Applications and open it there.
+3. macOS says it can't check Cove Dock. Click **Done**.
+4. Open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**.
 
-```bash
-git clone https://github.com/MarkapToGo/Cove-Dock.git
-cd Cove-Dock
-./scripts/build-app.sh
-open "build/Cove Dock.app"
-```
+> [!NOTE]
+> Steps 3 and 4 are needed once, because Cove Dock isn't registered with Apple's paid developer program. If you'd rather not trust a finished download, [build it yourself](#build-it-yourself).
+
+**Updates come by themselves.** Cove Dock looks once a day, loads a new version in the background and uses it after the next restart. Every update has to carry the project's own signature, otherwise it is refused. You can switch updates off in the settings.
 
 You need macOS 26 or later. So far it is only tested on macOS 27 with Apple silicon. You get to the settings from the menu bar, with a right click on the dividing line in the Dock, or by opening the app a second time.
 
@@ -111,6 +116,19 @@ You need macOS 26 or later. So far it is only tested on macOS 27 with Apple sili
 > [!TIP]
 > At the very first start Cove Dock asks whether to hide Apple's Dock. It is only hidden: it comes back with your settings when you quit Cove Dock, and also if it crashes. If it ever stays away, press ⌥⌘D.
 
+## Build it yourself
+
+Building it only needs Apple's command line tools with Swift 6.2 or later. If they are missing, `xcode-select --install` gets them.
+
+```bash
+git clone https://github.com/MarkapToGo/Cove-Dock.git
+cd Cove-Dock
+./scripts/build-app.sh
+open "build/Cove Dock.app"
+```
+
+A copy you built yourself doesn't update itself.
+
 <details>
 <summary>More for developers</summary>
 
@@ -119,7 +137,7 @@ You need macOS 26 or later. So far it is only tested on macOS 27 with Apple sili
 | `./scripts/test.sh` | Runs the tests |
 | `./scripts/make-dmg.sh` | Packs the built app into an installer |
 | `./scripts/build-signed.sh` | Builds the app with the project's certificate, so that permissions stay after an update |
-| `./scripts/make-release.sh 0.1.0` | Builds the signed installer and the download for updates |
+| `./scripts/make-release.sh 0.1.0` | Builds the signed installer and the download for updates. A tag such as `v0.1.0` makes GitHub do this and publish it. |
 | `./scripts/install.sh` | Puts the built app into Applications |
 | `./scripts/make-icon.sh` | Compiles the icon after a change in Icon Composer (needs Xcode) |
 | `./scripts/pictures.sh` | Draws the pictures on this page |
