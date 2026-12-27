@@ -223,8 +223,10 @@ final class Windows {
     func all(of app: NSRunningApplication, largest: CGFloat, on screen: CGRect? = nil) async -> [(Item, CGImage?)] {
         var items = list(of: app)
         isBlind = !Self.isAllowed
-        if screen != nil { for index in items.indices { items[index].frame = items[index].element.flatMap(Self.frame) } }
-        guard Self.maySeePictures, let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false) else { return Self.only(items, on: screen).map { ($0, nil) } }
+        let content = Self.maySeePictures ? try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false) : nil
+        // Without pictures only the windows themselves can tell where they are.
+        if screen != nil || content == nil { for index in items.indices { items[index].frame = items[index].element.flatMap(Self.frame) } }
+        guard let content else { return Self.only(items, on: screen).map { ($0, nil) } }
         isBlind = false
         let known = Set(items.map(\.id)), own = content.windows.filter { $0.owningApplication?.processID == app.processIdentifier && $0.windowLayer == 0 && $0.frame.width >= 100 && $0.frame.height >= 60 }
         for index in items.indices { items[index].frame = own.first { Int($0.windowID) == items[index].id }?.frame ?? items[index].frame }
