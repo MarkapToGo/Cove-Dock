@@ -607,7 +607,16 @@ import Testing
     }
 
     /// Real events of the mouse, sent to a preview in its own window.
+    /// A Mac has one mouse: while one test holds its button, a click of another one gets lost.
+    private static var isMouseTaken = false
+    private func takeMouse() async throws {
+        while Self.isMouseTaken { try await Task.sleep(for: .milliseconds(10)) }
+        Self.isMouseTaken = true
+    }
+
     @Test func previewsAnswerTheMouse() async throws {
+        try await takeMouse()
+        defer { Self.isMouseTaken = false }
         let model = PreviewModel(app: DockApp(id: "com.apple.Notes", path: "/System/Applications/Notes.app"), height: 130, room: 1200)
         // Any element will do: it stands for the right to control the window.
         model.set((1...2).map { (Windows.Item(id: $0, title: "Window \($0)", isShrunk: false, isFront: false, element: AXUIElementCreateSystemWide(), frame: CGRect(x: 0, y: 0, width: 1600, height: 1000)), nil) })
@@ -679,6 +688,54 @@ import Testing
         #expect(model.pointed == 2)
         host.look(at: NSPoint(x: 10, y: 10))
         #expect(model.pointed == nil && !model.isOver)
+    }
+
+    /// Windows come, go and change while the pointer moves and clicks. A click always reaches the window under the pointer.
+    @Test(arguments: [0.0, 90, 130]) func previewsSurviveAnything(height: Double) async throws {
+        var random = Numbers(state: 5 + UInt64(height)), told: Int?, known: [Int: (Windows.Item, CGImage?)] = [:], next = 1, clicks = 0
+        let model = PreviewModel(app: DockApp(id: "a", path: "/System/Applications/Notes.app"), height: height, room: 900, tall: 700), isSlow = ProcessInfo.processInfo.environment["CI"] != nil
+        model.act = { window, deed in if case .show = deed { told = window.id } }
+        let picture = try #require(NSImage(systemSymbolName: "star", accessibilityDescription: nil)?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let host = PreviewHost(rootView: PreviewContent(model: model))
+        host.onMove = { model.move(to: $0) }
+        let panel = NSPanel(contentRect: NSRect(x: 200, y: 200, width: 300, height: 200), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        panel.contentView = host
+        panel.orderFrontRegardless()
+        defer { panel.close() }
+        for _ in 0..<(isSlow ? 12 : 60) {
+            for _ in 0..<Int.random(in: 1...4, using: &random) {
+                if Int.random(in: 0..<5, using: &random) < 3 || known.isEmpty {
+                    // Some have no number of their own, some no picture, some no size.
+                    let id = Int.random(in: 0..<6, using: &random) == 0 ? -next : next
+                    next += 1
+                    let frame = Bool.random(using: &random) ? CGRect(x: 0, y: 0, width: .random(in: 100...3000, using: &random), height: .random(in: 60...2000, using: &random)) : nil
+                    known[id] = (Windows.Item(id: id, title: String(repeating: "Title ", count: .random(in: 1...20, using: &random)), isShrunk: Bool.random(using: &random), isFront: false, element: nil, frame: frame), Bool.random(using: &random) ? picture : nil)
+                } else { known.removeValue(forKey: known.keys.sorted().randomElement(using: &random)!) }
+            }
+            let now = known.keys.sorted().map { known[$0]! }
+            model.set(now)
+            host.layoutSubtreeIfNeeded()
+            panel.setContentSize(host.fittingSize)
+            try await Task.sleep(for: .milliseconds(isSlow ? 400 : 40))
+            #expect(model.rows.flatMap(\.self).map(\.id) == now.map(\.0.id), "every window once, in its order")
+            #expect(model.pictures.keys.allSatisfy { known[$0] != nil })
+            #expect(host.fittingSize.width <= 960 && host.fittingSize.height <= 700)
+            // On a list only the visible part counts.
+            guard let window = now.randomElement(using: &random)?.0, let place = model.places[window.id], !model.isList || model.listArea?.contains(CGPoint(x: place.midX, y: place.midY)) == true else { continue }
+            let point = NSPoint(x: place.midX, y: host.bounds.height - place.midY)
+            try await takeMouse()
+            defer { Self.isMouseTaken = false }
+            host.look(at: panel.convertPoint(toScreen: point))
+            #expect(model.pointed == window.id)
+            told = nil
+            for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] { panel.sendEvent(try #require(NSEvent.mouseEvent(with: kind, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))) }
+            // The other tests run at the same time, so the answer can take a moment.
+            for _ in 0..<100 where told == nil { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(told == window.id, "\(told.map(String.init) ?? "nothing") instead of \(window.id)")
+            clicks += 1
+        }
+        #expect(clicks >= 3)
     }
 
     @Test func filledWindowsLeaveRoomForOneDockOnly() {

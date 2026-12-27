@@ -31,4 +31,28 @@ struct FileMoverTests {
         #expect(try FileMover.put(moved, into: to, copy: false) == moved, "already there")
         #expect(FileMover.moves(moved, to: from))
     }
+
+    /// Hundreds of files and folders with nearly the same names, moved and copied into two folders. Nothing is ever lost or replaced.
+    @Test func nothingIsEverLost() throws {
+        let files = FileManager.default, home = files.temporaryDirectory.appending(path: "CoveDockTest-\(UUID().uuidString)"), goals = ["A", "B"].map { home.appending(path: $0, directoryHint: .isDirectory) }
+        for goal in goals { try files.createDirectory(at: goal, withIntermediateDirectories: true) }
+        defer { try? files.removeItem(at: home) }
+        let names = ["a.txt", "a 2.txt", "A.TXT", "a", "a.b.c", ".hidden", "ü.txt", "u\u{308}.txt", "Version 1.2", "x.tar.gz", "name.", "🙂 2", " "]
+        func contents() throws -> [String] {
+            try (files.enumerator(at: home, includingPropertiesForKeys: [.isRegularFileKey])?.compactMap { $0 as? URL } ?? []).filter { try $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true }.map { try String(contentsOf: $0, encoding: .utf8) }.sorted()
+        }
+        var expected: [String] = []
+        for number in 0..<300 {
+            let start = home.appending(path: "from \(number)", directoryHint: .isDirectory), name = names[number * 7 % names.count], isFolder = number % 3 == 0, isCopy = number % 4 == 0
+            try files.createDirectory(at: start, withIntermediateDirectories: true)
+            let thing = start.appending(path: name)
+            if isFolder { try files.createDirectory(at: thing, withIntermediateDirectories: true) }
+            try Data("\(number)".utf8).write(to: isFolder ? thing.appending(path: "inside") : thing)
+            expected += isCopy ? ["\(number)", "\(number)"] : ["\(number)"]
+            let goal = goals[number % 2]
+            do { _ = try FileMover.put(thing, into: goal, copy: isCopy, newName: false) } catch FileMover.Problem.exists { _ = try FileMover.put(thing, into: goal, copy: isCopy, newName: true) }
+            #expect(files.fileExists(atPath: thing.path) == isCopy)
+        }
+        #expect(try contents() == expected.sorted())
+    }
 }
