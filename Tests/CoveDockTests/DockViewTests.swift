@@ -314,6 +314,65 @@ import Testing
         view.mouseUp(with: try event(.leftMouseUp, 30))
     }
 
+    /// Random things in a random order. Whatever happens, the Dock ends up showing what it should, with nothing left over.
+    @Test(arguments: 1...12) func survivesAnything(seed: Int) throws {
+        var random = Numbers(state: UInt64(seed) &* 0x9E37_79B9_7F4A_7C15)
+        let kept = Choices.tile
+        defer { Choices.tile = kept }
+        let side = DockSide.allCases[seed % 3], (view, window) = make(grows: seed % 2 == 0, side: side), board = NSPasteboard(name: .init("CoveDockTest.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        // Menus wait for an answer, so nothing here holds an icon long enough for one.
+        let all = entries, more: [DockEntry] = ["Chess", "Books", "Clock", "Stocks"].map { .app(DockApp(id: "test.\($0)", path: "/System/Applications/\($0).app")) } + [.folder("/usr"), .folder("/etc/hosts"), .folder("/not/there")]
+        var now = all
+        view.onChange = { _, new, _ in now = new }
+        func point() -> NSPoint { NSPoint(x: .random(in: -20...view.bounds.width + 20, using: &random), y: .random(in: -20...view.bounds.height + 20, using: &random)) }
+        func onDock() -> NSPoint {
+            let along = view.places.randomElement(using: &random).map { $0.middle } ?? 0
+            return switch side { case .bottom: NSPoint(x: view.bounds.midX + along, y: 40); case .left: NSPoint(x: 40, y: view.bounds.midY - along); case .right: NSPoint(x: view.bounds.width - 40, y: view.bounds.midY - along) }
+        }
+        func mouse(_ kind: NSEvent.EventType, _ point: NSPoint) throws -> NSEvent { try #require(NSEvent.mouseEvent(with: kind, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)) }
+        for _ in 0..<250 {
+            switch Int.random(in: 0..<11, using: &random) {
+            case 0:
+                let apps = (all + more).filter { $0.app != nil }.shuffled(using: &random).prefix(.random(in: 0...9, using: &random)), folders = (all + more).filter { if case .folder = $0 { true } else { false } }.shuffled(using: &random).prefix(.random(in: 0...4, using: &random))
+                now = apps + (apps.isEmpty ? [] : [.separator(1)]) + folders + [.trash]
+                view.show(now)
+            case 1, 2: view.pointer = Bool.random(using: &random) ? onDock() : Bool.random(using: &random) ? point() : nil
+            case 3: view.isShown.toggle()
+            case 4, 5:
+                view.mouseDown(with: try mouse(.leftMouseDown, onDock()))
+                for _ in 0..<Int.random(in: 0...3, using: &random) { view.mouseDragged(with: try mouse(.leftMouseDragged, Bool.random(using: &random) ? onDock() : point())); run(view, 0.05) }
+                if Bool.random(using: &random) { view.show(now) }
+                view.mouseUp(with: try mouse(.leftMouseUp, point()))
+            case 6: view.takeKeys()
+            case 7: for code in [123, 124, 125, 126, 48, 115, 119, 53].shuffled(using: &random).prefix(3) where code == 48 || code == 53 || code > 100 {
+                // Across the Dock, the arrows open a menu.
+                if side == .bottom ? [125, 126].contains(code) : [123, 124].contains(code) { continue }
+                if view.hasKeys { view.keyDown(with: try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: UInt16(code)))) }
+            }
+            case 8:
+                board.clearContents()
+                board.writeObjects([URL(filePath: ["/etc/hosts", "/System/Applications/Maps.app", "/System/Applications/Chess.app", "/usr"].randomElement(using: &random)!) as NSURL])
+                for _ in 0..<Int.random(in: 1...4, using: &random) { _ = view.draggingUpdated(Drag(board, window, onDock())); run(view, 0.05) }
+                if Bool.random(using: &random) { view.show(now) }
+                view.draggingExited(nil)
+            case 9: view.apply(DockLayout(tile: .random(in: 16...128, using: &random).rounded(), largest: .random(in: 16...128, using: &random).rounded()), side: side)
+            default: view.grows.toggle()
+            }
+            run(view, .random(in: 0...0.4, using: &random))
+            #expect(view.places.allSatisfy { $0.start.isFinite && $0.length.isFinite && $0.length >= 0 && $0.size >= 0 })
+        }
+        view.giveKeys()
+        view.pointer = nil
+        view.isShown = true
+        view.show(now)
+        run(view, 2)
+        #expect(view.tiles.map(\.entry) == now && !view.isBusy)
+        #expect(view.icons.layer?.sublayers?.count == now.count * 4, "every icon has four layers, and none is left of the others")
+        #expect(view.tiles.allSatisfy { $0.presence == 1 && $0.offset == 0 && $0.icon.frame.width > 0 })
+        #expect(view.shownName == nil)
+    }
+
     @Test func theKeyboardOpensAFileInAFolder() throws {
         let files = ["Alpha", "Beta", "Gamma", "Delta", "Echo"].map { URL(filePath: "/tmp/\($0).txt") }, keys = FolderKeys()
         var opened: [URL?] = []
@@ -879,6 +938,15 @@ import Testing
 }
 
 /// Files dragged from elsewhere, without a mouse.
+/// The same numbers in every run, so that a failure can be repeated.
+private struct Numbers: RandomNumberGenerator {
+    var state: UInt64
+    mutating func next() -> UInt64 {
+        state ^= state << 13; state ^= state >> 7; state ^= state << 17
+        return state
+    }
+}
+
 @MainActor private final class Drag: NSObject, @MainActor NSDraggingInfo {
     let draggingPasteboard: NSPasteboard, draggingDestinationWindow: NSWindow?, draggingLocation: NSPoint
     init(_ board: NSPasteboard, _ window: NSWindow, _ point: NSPoint) { draggingPasteboard = board; draggingDestinationWindow = window; draggingLocation = point }

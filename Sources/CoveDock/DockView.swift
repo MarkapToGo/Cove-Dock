@@ -31,7 +31,8 @@ final class DockView: NSView {
 
     private(set) var side: DockSide
     private var chosen: DockLayout, layout: DockLayout
-    private let glass = DockBar(), label = DockLabel(), icons = NSView()
+    private let glass = DockBar(), label = DockLabel()
+    let icons = NSView()
     private(set) var tiles: [Tile] = []
     private(set) var places: [DockLayout.Place] = []
     private var link: CADisplayLink?

@@ -80,10 +80,12 @@ final class FolderPanel {
 
     /// Hidden files stay out. Never more than 200, because a grid of thousands helps nobody.
     @concurrent nonisolated static func read(_ path: String, _ order: Choices.FolderOrder) async -> [URL] {
-        let keys: [URLResourceKey] = [.addedToDirectoryDateKey, .contentModificationDateKey, .creationDateKey, .localizedTypeDescriptionKey]
+        let keys: [URLResourceKey] = [.addedToDirectoryDateKey, .contentModificationDateKey, .creationDateKey, .localizedTypeDescriptionKey, .localizedNameKey]
         let files = (try? FileManager.default.contentsOfDirectory(at: URL(filePath: path, directoryHint: .isDirectory), includingPropertiesForKeys: keys, options: .skipsHiddenFiles)) ?? []
         let known = files.map { ($0, try? $0.resourceValues(forKeys: Set(keys))) }
-        func byName(_ one: URL, _ other: URL) -> Bool { one.lastPathComponent.localizedStandardCompare(other.lastPathComponent) == .orderedAscending }
+        // By the name that is shown, which macOS translates for its own apps and folders.
+        let names = Dictionary(known.map { ($0.0, $0.1?.localizedName ?? $0.0.lastPathComponent) }) { first, _ in first }
+        func byName(_ one: URL, _ other: URL) -> Bool { names[one, default: ""].localizedStandardCompare(names[other, default: ""]) == .orderedAscending }
         func byDate(_ date: (URLResourceValues) -> Date?) -> [URL] { known.sorted { ($0.1.flatMap(date) ?? .distantPast) > ($1.1.flatMap(date) ?? .distantPast) }.map(\.0) }
         let sorted: [URL] = switch order {
         case .name: files.sorted(by: byName)
