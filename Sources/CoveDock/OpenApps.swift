@@ -34,9 +34,13 @@ final class OpenApps: NSObject {
         NotificationCenter.default.post(name: .dockChanged, object: nil)
     }
 
+    /// macOS can give the number of a program that has ended to another one, which must not get its icon.
+    func forgetIcon(of process: pid_t) { drawn[DockApp(process: process, path: "").id] = nil }
+
     @objc private func ended(_ note: Notification) {
         guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
         Windows.shared.forget(app.processIdentifier)
+        forgetIcon(of: app.processIdentifier)
     }
 
     @objc private func update() {

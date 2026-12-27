@@ -518,6 +518,14 @@ import Testing
         #expect(tile.icon.frame == rest)
     }
 
+    @Test func theIconOfAnEndedProgramIsForgotten() throws {
+        let apps = OpenApps.shared, entry = DockEntry.app(DockApp(process: 999_999, path: "/usr/bin/true"))
+        let first = try #require(apps.picture(of: entry, size: 64))
+        #expect(apps.picture(of: entry, size: 64) === first, "kept as long as it runs")
+        apps.forgetIcon(of: 999_999)
+        #expect(apps.picture(of: entry, size: 64) !== first)
+    }
+
     /// A folder is removed and dragged in again before its icon is gone: for a moment there are two of them.
     @Test func aThingThatComesBackAtOnceLeavesNoSecondIcon() throws {
         let (view, window) = make(), board = NSPasteboard(name: .init("CoveDockTest.\(UUID().uuidString)")), folder = DockEntry.folder("/usr")
