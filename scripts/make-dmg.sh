@@ -1,6 +1,8 @@
 #!/bin/bash
 # Packs build/Cove Dock.app into the installer build/Cove-Dock.dmg. Run build-app.sh first.
 set -euo pipefail
+# Tools from the internet run below. They have no business with the keys of a release.
+unset COVE_UPDATE_KEY COVE_CERTIFICATE COVE_CERTIFICATE_PASSWORD
 cd "$(dirname "$0")/.."
 [ -d "build/Cove Dock.app" ] || { echo "Run scripts/build-app.sh first."; exit 1; }
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT

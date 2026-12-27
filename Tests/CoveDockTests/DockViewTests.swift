@@ -593,8 +593,15 @@ import Testing
         let apps = OpenApps.shared, entry = DockEntry.app(DockApp(process: 999_999, path: "/usr/bin/true"))
         let first = try #require(apps.picture(of: entry, size: 64))
         #expect(apps.picture(of: entry, size: 64) === first, "kept as long as it runs")
+        // Its windows in the Dock show the same icon.
+        let window = DockEntry.window(DockWindow(app: DockApp(process: 999_999, path: "/usr/bin/true"), id: 1, title: "Game")), small = try #require(apps.picture(of: window, size: 64))
+        #expect(apps.picture(of: window, size: 64) === small)
         apps.forgetIcon(of: 999_999)
         #expect(apps.picture(of: entry, size: 64) !== first)
+        let next = try #require(apps.picture(of: window, size: 64))
+        #expect(next !== small)
+        apps.drawAgain(999_999)
+        #expect(apps.picture(of: window, size: 64) !== next, "its icon was found later")
     }
 
     /// A folder never hides that there is more in it than can be seen.
@@ -611,6 +618,18 @@ import Testing
         for view in [Choices.FolderView.fan, .grid, .list] {
             let size = NSHostingView(rootView: FolderContent(folder: home, files: Array(found.prefix(200)), view: view, room: 700, total: 12_345) { _ in }).fittingSize
             #expect(size.width < 900 && size.height <= 700)
+        }
+    }
+
+    /// Such as Downloads that were moved to another disk.
+    @Test func aLinkedFolderShowsWhatIsInIt() async throws {
+        let files = FileManager.default, home = files.temporaryDirectory.appending(path: "CoveDockTest-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try files.createDirectory(at: home.appending(path: "Real"), withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: home) }
+        try Data().write(to: home.appending(path: "Real/a.txt"))
+        try files.createSymbolicLink(at: home.appending(path: "Link"), withDestinationURL: home.appending(path: "Real"))
+        for name in ["Real", "Link"] {
+            for order in [Choices.FolderOrder.name, .added] { #expect(await FolderPanel.read(home.appending(path: name).path, order).map(\.lastPathComponent) == ["a.txt"], "\(name)") }
         }
     }
 

@@ -39,15 +39,19 @@ final class OpenApps: NSObject {
 
     /// macOS can give the number of a program that has ended to another one, which must not get its icon.
     func forgetIcon(of process: pid_t) {
-        drawn[DockApp(process: process, path: "").id] = nil
-        rounded[DockApp(process: process, path: "").id] = nil
+        dropPictures(of: process)
         GameIcons.shared.forget(process)
+    }
+
+    /// Its own, and the one on its windows that are in the Dock.
+    private func dropPictures(of process: pid_t) {
+        let key = DockApp(process: process, path: "").id
+        for key in [key, "small " + key] { (drawn[key], rounded[key]) = (nil, nil) }
     }
 
     /// Its icon was found later.
     func drawAgain(_ process: pid_t) {
-        drawn[DockApp(process: process, path: "").id] = nil
-        rounded[DockApp(process: process, path: "").id] = nil
+        dropPictures(of: process)
         NotificationCenter.default.post(name: .dockChanged, object: nil)
     }
 

@@ -83,7 +83,9 @@ final class FolderPanel {
     /// All files in this order. Hidden ones stay out.
     @concurrent nonisolated static func read(_ path: String, _ order: Choices.FolderOrder) async -> [URL] {
         let keys: [URLResourceKey] = [.addedToDirectoryDateKey, .contentModificationDateKey, .creationDateKey, .localizedTypeDescriptionKey, .localizedNameKey]
-        let files = (try? FileManager.default.contentsOfDirectory(at: URL(filePath: path, directoryHint: .isDirectory), includingPropertiesForKeys: keys, options: .skipsHiddenFiles)) ?? []
+        // macOS refuses to list a folder through a link, such as Downloads that were moved to another disk.
+        let folder = URL(filePath: path, directoryHint: .isDirectory).resolvingSymlinksInPath()
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: .skipsHiddenFiles)) ?? []
         let known = files.map { ($0, try? $0.resourceValues(forKeys: Set(keys))) }
         // By the name that is shown, which macOS translates for its own apps and folders.
         let names = Dictionary(known.map { ($0.0, $0.1?.localizedName ?? $0.0.lastPathComponent) }) { first, _ in first }
