@@ -40,6 +40,21 @@ import Testing
         }
     }
 
+    /// Two Java programs, one started twice, an app and its second copy, and Finder.
+    @Test func everyProgramHasItsOwnIcon() {
+        let java = "/Library/Java/jdk/Contents/Home/bin/java"
+        let all = OpenApps.identify([("com.apple.finder", "/F/Finder.app/", 1), (nil, "/tmp/bare", 2), ("net.java.openjdk.java", java, 3), ("net.java.openjdk.java", java, 4), ("a", "/A.app/", 5), ("a", "/A.app/", 6), ("b", "/B.app", 7)])
+        #expect(all.map(\.1) == [1, 2, 3, 4, 5, 6, 7])
+        #expect(all.map(\.0.id) == ["com.apple.finder", "process.2", "process.3", "process.4", "a", "process.6", "b"])
+        #expect(all.map(\.0.process) == [nil, 2, 3, 4, nil, 6, nil] && all[4].0.path == "/A.app")
+        let entries = DockEntry.arrange(kept: [all[4].0], open: all.map(\.0), folders: [])
+        #expect(entries.compactMap(\.app?.id) == ["a", "process.2", "process.3", "process.4", "process.6", "b"])
+        #expect(entries.filter(\.isMovable).compactMap(\.app?.id) == ["a", "b"])
+        // It can't be kept, because it couldn't be started again.
+        let names = self.all(TileMenu.make(.app(all[1].0))).map(\.0)
+        #expect(!names.contains(text("Options") + "/" + text("Keep in Dock")) && names.contains(text("Options") + "/" + text("Show in Cove")))
+    }
+
     @Test func theMenuOfAFolderChangesOnlyThisFolder() async throws {
         try await withChoices {
             Choices.folders = ["/usr", "/tmp"]

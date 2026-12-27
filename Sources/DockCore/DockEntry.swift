@@ -3,6 +3,11 @@ import Foundation
 public struct DockApp: Equatable, Hashable, Codable, Sendable {
     public var id: String, path: String
     public init(id: String, path: String) { self.id = id; self.path = path }
+
+    /// A running program that is no app of its own: one without a package, as many started by Java, or the second copy of an app.
+    /// It is in the Dock only while it runs.
+    public init(process: Int32, path: String) { self.init(id: "process.\(process)", path: path) }
+    public var process: Int32? { id.hasPrefix("process.") ? Int32(id.dropFirst(8)) : nil }
 }
 
 /// A window that was shrunk into the Dock.
@@ -21,7 +26,7 @@ public enum DockEntry: Equatable, Hashable, Sendable {
 
     public var isSeparator: Bool { if case .separator = self { true } else { false } }
     /// What the user can move to another place or drag out of the Dock.
-    public var isMovable: Bool { switch self { case .app, .folder: true; default: false } }
+    public var isMovable: Bool { switch self { case .app(let app): app.process == nil; case .folder: true; default: false } }
     public var app: DockApp? { if case .app(let app) = self { app } else { nil } }
 
     /// Finder runs all the time but has no place here. Neither has this Dock itself.

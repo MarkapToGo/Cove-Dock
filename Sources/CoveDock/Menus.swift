@@ -69,14 +69,14 @@ enum TileMenu {
             for entry in new { menu.addItem(actionItem(entry.title, entry.press)) }
             if !new.isEmpty { menu.addItem(.separator()) }
         }
-        let desktops = Desktops.entries(for: app)
-        menu.addItem(submenu(text("Options"), [
+        // Kept in the Dock or opened at login, such a program could not be started again.
+        let isOnlyRunning = app.process != nil, desktops = isOnlyRunning ? [] : Desktops.entries(for: app)
+        menu.addItem(submenu(text("Options"), (isOnlyRunning ? [] : [
             actionItem(text("Keep in Dock"), isOn: isKept) {
                 if isKept { Choices.kept.removeAll { $0.id == app.id } } else { Choices.kept.append(app) }
             },
             actionItem(text("Open at Login"), isOn: LoginItems.shared.contains(app)) { LoginItems.shared.toggle(app) },
-            actionItem(text("Show in Cove")) { DockActions.reveal(.app(app)) },
-        ] + (desktops.isEmpty ? [] : [.separator()] + desktops)))
+        ]) + [actionItem(text("Show in Cove")) { DockActions.reveal(.app(app)) }] + (desktops.isEmpty ? [] : [.separator()] + desktops)))
         menu.addItem(.separator())
         guard let running else { return menu.addItem(actionItem(text("Open")) { OpenApps.shared.click(.app(app)) }) }
         menu.addItem(actionItem(text("Show All Windows")) { DockActions.showWindows(of: running) })

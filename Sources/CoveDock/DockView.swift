@@ -759,7 +759,7 @@ final class DockView: NSView {
     private func operation(_ entry: DockEntry, _ files: [URL], _ info: any NSDraggingInfo) -> NSDragOperation? {
         let mask = info.draggingSourceOperationMask
         switch entry {
-        case .app: return files.contains { $0.pathExtension == "app" } ? nil : mask.contains(.generic) ? .generic : .copy
+        case .app(let app): return app.process != nil || files.contains { $0.pathExtension == "app" } ? nil : mask.contains(.generic) ? .generic : .copy
         case .folder(let path):
             guard OpenApps.isFolder(path) else { return nil }
             // Holding Option leaves only copying, holding Command only moving.

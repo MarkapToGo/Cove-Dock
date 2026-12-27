@@ -13,11 +13,12 @@ enum DockActions {
         OpenApps.shared.click(entry)
         guard case .app(let app) = entry, keys.contains(.option) else { return }
         // Option hides the app that was in front, together with Command all others.
-        if keys.contains(.command) { hideOthers(app) } else if front?.bundleIdentifier != app.id { front?.hide() }
+        if keys.contains(.command) { hideOthers(app) } else if front?.processIdentifier != OpenApps.shared.running(app)?.processIdentifier { front?.hide() }
     }
 
     static func hideOthers(_ app: DockApp) {
-        for other in NSWorkspace.shared.runningApplications where other.activationPolicy == .regular && other.bundleIdentifier != app.id { other.hide() }
+        let own = OpenApps.shared.running(app)?.processIdentifier
+        for other in NSWorkspace.shared.runningApplications where other.activationPolicy == .regular && other.processIdentifier != own { other.hide() }
     }
 
     static func forceQuit(_ app: NSRunningApplication, _ name: String, asks: Bool = true) {

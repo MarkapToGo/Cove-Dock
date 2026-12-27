@@ -44,7 +44,7 @@ final class Windows {
             if Task.isCancelled { return }
             let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && !$0.isTerminated }
             for app in apps { observe(app.processIdentifier) }
-            let ask: [(pid_t, DockApp)] = apps.compactMap { app in app.bundleIdentifier.map { (app.processIdentifier, DockApp(id: $0, path: app.bundleURL?.path(percentEncoded: false) ?? "")) } }
+            let ask = OpenApps.identify(apps.map { ($0.bundleIdentifier, ($0.bundleURL ?? $0.executableURL)?.path(percentEncoded: false) ?? "", $0.processIdentifier) }).map { ($0.1, $0.0) }
             let found = await Self.find(ask)
             if Task.isCancelled { return }
             let new = found.map(\.0)

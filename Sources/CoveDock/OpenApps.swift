@@ -41,20 +41,28 @@ final class OpenApps: NSObject {
 
     @objc private func update() {
         let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && !$0.isTerminated }
-        let now: [DockApp] = apps.compactMap { app in
-            guard let id = app.bundleIdentifier, let path = app.bundleURL?.path(percentEncoded: false) else { return nil }
-            return DockApp(id: id, path: path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path)
-        }
-        processes = apps.compactMap { app in app.bundleIdentifier.map { ($0, app, app.processIdentifier) } }
+        let known = Self.identify(apps.map { ($0.bundleIdentifier, ($0.bundleURL ?? $0.executableURL)?.path(percentEncoded: false) ?? "", $0.processIdentifier) }), now = known.map(\.0)
+        processes = zip(known, apps).map { ($0.0.id, $1, $0.1) }
         let ready = Set(apps.filter(\.isFinishedLaunching).compactMap(\.bundleIdentifier))
         let still = starting.subtracting(ready)
         guard now != open || still != starting else { return }
         // The newest come first among the recent ones.
-        for app in now where !open.contains(app) && !DockEntry.left.contains(app.id) { Choices.recent = [app] + Choices.recent.filter { $0.id != app.id } }
+        for app in now where !open.contains(app) && !DockEntry.left.contains(app.id) && app.process == nil { Choices.recent = [app] + Choices.recent.filter { $0.id != app.id } }
         open = now
         starting = still
         Windows.shared.update()
         NotificationCenter.default.post(name: .dockChanged, object: nil)
+    }
+
+    /// Which icon belongs to which process. Every one has its own, also programs without a package and further copies of an app.
+    static func identify(_ all: [(id: String?, path: String, process: pid_t)]) -> [(DockApp, pid_t)] {
+        var known = Set<String>()
+        return all.map { id, path, process in
+            let path = path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+            // Finder and this Dock have no icon here, so another copy of them has none either.
+            if let id, DockEntry.left.contains(id) || path.hasSuffix(".app") && known.insert(id).inserted { return (DockApp(id: id, path: path), process) }
+            return (DockApp(process: process, path: path), process)
+        }
     }
 
     var entries: [DockEntry] {
@@ -66,19 +74,30 @@ final class OpenApps: NSObject {
             return DockApp(id: app.id, path: path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path)
         }
         return DockEntry.arrange(
-            kept: Choices.kept.map(found), open: open, recent: Choices.isOn(Choices.recentKey) ? Choices.recent.filter(isThere) : [], showsRecent: Choices.isOn(Choices.recentKey),
+            kept: Choices.kept.map(found), open: open, recent: Choices.isOn(Choices.recentKey) ? Choices.recent.filter { $0.path.hasSuffix(".app") && isThere($0) } : [], showsRecent: Choices.isOn(Choices.recentKey),
             folders: Choices.folders, windows: Choices.isOn(Choices.intoAppKey) ? [] : Windows.shared.shrunk
         )
     }
 
     func isOpen(_ entry: DockEntry) -> Bool { if case .app(let app) = entry { open.contains { $0.id == app.id } } else { false } }
 
-    func running(_ app: DockApp) -> NSRunningApplication? { NSRunningApplication.runningApplications(withBundleIdentifier: app.id).first }
+    func running(_ app: DockApp) -> NSRunningApplication? {
+        if let known = processes.first(where: { $0.id == app.id }), !known.app.isTerminated { return known.app }
+        if let process = app.process { return NSRunningApplication(processIdentifier: process) }
+        return NSRunningApplication.runningApplications(withBundleIdentifier: app.id).first
+    }
 
     /// Opening an app that is open brings it to the front, and gives it a new window if it has none. Apple's Dock does the same.
     func click(_ entry: DockEntry) {
         switch entry {
         case .app(let app):
+            // Opening it would start another one.
+            if app.process != nil {
+                guard let running = running(app) else { return }
+                running.unhide()
+                running.activate(options: .activateAllWindows)
+                return
+            }
             guard FileManager.default.fileExists(atPath: app.path) else { return NSSound.beep() }
             if !open.contains(where: { $0.id == app.id }) {
                 starting.insert(app.id)
@@ -160,7 +179,7 @@ final class OpenApps: NSObject {
             return "\(file[.systemFileNumber] ?? "") \((file[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)"
         }
         switch entry {
-        case .app(let app): return (app.path, app.id == CalendarIcon.id ? "\(Calendar.current.startOfDay(for: .now))" : changed(app.path))
+        case .app(let app): return (app.process == nil ? app.path : app.id, app.id == CalendarIcon.id ? "\(Calendar.current.startOfDay(for: .now))" : changed(app.path))
         // The date of a folder changes with every file in it, its icon does not.
         case .folder(let path):
             let look = Choices.look(of: path) == .stack ? "stack \(FolderStacks.shared.stack(of: path).version)" : ""
@@ -173,7 +192,10 @@ final class OpenApps: NSObject {
 
     func icon(of entry: DockEntry) -> NSImage? {
         switch entry {
-        case .app(let app): return app.id == CalendarIcon.id ? CalendarIcon.draw(on: icon(app.path)) : icon(app.path)
+        case .app(let app):
+            // A program without a package can have set an icon itself.
+            if app.process != nil, !app.path.hasSuffix(".app"), let icon = running(app)?.icon { return icon }
+            return app.id == CalendarIcon.id ? CalendarIcon.draw(on: icon(app.path)) : icon(app.path)
         case .folder(let path): return (Choices.look(of: path) == .stack ? FolderStacks.shared.stack(of: path).picture : nil) ?? icon(path)
         case .window(let window): return icon(window.app.path)
         case .trash:
