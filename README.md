@@ -13,7 +13,9 @@ It looks and moves like Apple's Dock. Point at an app and you see its windows.
 
 </div>
 
-Cove Dock takes the place of Apple's Dock while it runs, on every screen and without Finder. It is a native app, belongs to the file browser [Cove](https://github.com/MarkapToGo/Cove), and doesn't collect anything about you.
+**Cove Dock exists mainly to get rid of Finder.** Apple's Dock always shows Finder and doesn't let you remove it. Cove Dock leaves it out, so the file browser [Cove](https://github.com/MarkapToGo/Cove) can take its place. Finder itself stays on your Mac, untouched.
+
+Cove Dock takes the place of Apple's Dock while it runs, on every screen. It is a native app and doesn't collect anything about you.
 
 ## What it can do
 
