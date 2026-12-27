@@ -83,7 +83,7 @@
 "“%@” already exists in “%@”." = "“%1$@”已存在于“%2$@”中。";
 "Open at Login" = "登录时打开";
 "Show windows when pointing at an app" = "指向App时显示窗口";
-"Needs both permissions below. Without Screen Recording you see icons instead of pictures." = "需要下方的两项权限。若没有屏幕录制权限，则显示图标而非图像。";
+"Needs both permissions. Without Screen Recording you see icons instead of pictures." = "需要两项权限。若没有屏幕录制权限，则显示图标而非图像。";
 "Control of other apps" = "控制其他App";
 "For shrunk windows in the Dock, and for the windows in the menu of an app. In Privacy & Security, open “System & App Protection Override”, click the plus and choose Cove Dock." = "用于程序坞中已最小化的窗口以及App菜单中的窗口。在“隐私与安全”中打开“系统与App保护覆盖”，点按加号并选取Cove Dock。";
 "Size of the pictures" = "图像大小";

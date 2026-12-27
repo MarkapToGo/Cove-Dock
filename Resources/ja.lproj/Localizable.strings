@@ -83,7 +83,7 @@
 "“%@” already exists in “%@”." = "“%1$@”は“%2$@”にすでに存在します。";
 "Open at Login" = "ログイン時に開く";
 "Show windows when pointing at an app" = "アプリをポイントしたときにウインドウを表示";
-"Needs both permissions below. Without Screen Recording you see icons instead of pictures." = "下の両方の許可が必要です。画面収録を許可しない場合は、画像の代わりにアイコンが表示されます。";
+"Needs both permissions. Without Screen Recording you see icons instead of pictures." = "両方の許可が必要です。画面収録を許可しない場合は、画像の代わりにアイコンが表示されます。";
 "Control of other apps" = "ほかのアプリの制御";
 "For shrunk windows in the Dock, and for the windows in the menu of an app. In Privacy & Security, open “System & App Protection Override”, click the plus and choose Cove Dock." = "Dockにしまったウインドウと、アプリのメニュー内のウインドウに必要です。“プライバシーとセキュリティ”で“システムとアプリの保護を無視”を開き、プラスをクリックしてCove Dockを選択してください。";
 "Size of the pictures" = "画像のサイズ";

@@ -73,7 +73,7 @@ struct SettingsView: View {
             Section(text("Window Previews")) {
                 Toggle(isOn: $previews) {
                     Text(text("Show windows when pointing at an app"))
-                    Text(text("Needs both permissions below. Without Screen Recording you see icons instead of pictures."))
+                    Text(text("Needs both permissions. Without Screen Recording you see icons instead of pictures."))
                 }
                 if previews {
                     Picker(text("Size of the pictures"), selection: $previewHeight) {

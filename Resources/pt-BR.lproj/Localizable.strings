@@ -83,7 +83,7 @@
 "“%@” already exists in “%@”." = "“%@” já existe em “%@”.";
 "Open at Login" = "Abrir no Início da Sessão";
 "Show windows when pointing at an app" = "Mostrar janelas ao apontar para um app";
-"Needs both permissions below. Without Screen Recording you see icons instead of pictures." = "Requer as duas permissões abaixo. Sem a Gravação de Tela, você vê ícones em vez de imagens.";
+"Needs both permissions. Without Screen Recording you see icons instead of pictures." = "Requer as duas permissões. Sem a Gravação de Tela, você vê ícones em vez de imagens.";
 "Control of other apps" = "Controle de outros apps";
 "For shrunk windows in the Dock, and for the windows in the menu of an app. In Privacy & Security, open “System & App Protection Override”, click the plus and choose Cove Dock." = "Para as janelas minimizadas no Dock e as janelas no menu de um app. Em Privacidade e Segurança, abra “Ignorar Proteção do Sistema e dos Apps”, clique no sinal de mais e escolha Cove Dock.";
 "Size of the pictures" = "Tamanho das imagens";

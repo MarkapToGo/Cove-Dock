@@ -83,7 +83,7 @@
 "“%@” already exists in “%@”." = "“%@” already exists in “%@”.";
 "Open at Login" = "Open at Login";
 "Show windows when pointing at an app" = "Show windows when pointing at an app";
-"Needs both permissions below. Without Screen Recording you see icons instead of pictures." = "Needs both permissions below. Without Screen Recording you see icons instead of pictures.";
+"Needs both permissions. Without Screen Recording you see icons instead of pictures." = "Needs both permissions. Without Screen Recording you see icons instead of pictures.";
 "Control of other apps" = "Control of other apps";
 "For shrunk windows in the Dock, and for the windows in the menu of an app. In Privacy & Security, open “System & App Protection Override”, click the plus and choose Cove Dock." = "For shrunk windows in the Dock, and for the windows in the menu of an app. In Privacy & Security, open “System & App Protection Override”, click the plus and choose Cove Dock.";
 "Size of the pictures" = "Size of the pictures";

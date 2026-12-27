@@ -83,7 +83,7 @@
 "“%@” already exists in “%@”." = "‘%1$@’이(가) ‘%2$@’에 이미 있습니다.";
 "Open at Login" = "로그인 시 열기";
 "Show windows when pointing at an app" = "앱을 가리킬 때 윈도우 보기";
-"Needs both permissions below. Without Screen Recording you see icons instead of pictures." = "아래의 두 권한이 모두 필요합니다. 화면 기록을 허용하지 않으면 이미지 대신 아이콘이 표시됩니다.";
+"Needs both permissions. Without Screen Recording you see icons instead of pictures." = "두 권한이 모두 필요합니다. 화면 기록을 허용하지 않으면 이미지 대신 아이콘이 표시됩니다.";
 "Control of other apps" = "다른 앱 제어";
 "For shrunk windows in the Dock, and for the windows in the menu of an app. In Privacy & Security, open “System & App Protection Override”, click the plus and choose Cove Dock." = "Dock에 최소화된 윈도우와 앱 메뉴의 윈도우에 필요합니다. 개인정보 보호 및 보안에서 ‘시스템 및 앱 보호 기능 오버라이드’를 열고 더하기를 클릭한 다음 Cove Dock을 선택하십시오.";
 "Size of the pictures" = "이미지 크기";
