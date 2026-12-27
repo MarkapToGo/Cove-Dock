@@ -630,6 +630,41 @@ import Testing
         #expect(told == ["1 show", "menu 1", "2 close", "2 shrink", "2 fill", "forceQuit", "forceQuit", "quit", "hide", "closeAll", "drag 1", "drop 1"], "\(told)")
     }
 
+    /// The pointer stays where it is while the window under it is closed and the next one takes its place.
+    @Test func theNextWindowIsUnderThePointerAfterClosingOne() async throws {
+        let model = PreviewModel(app: DockApp(id: "a", path: "/System/Applications/Notes.app"), height: 130, room: 1200)
+        func items(_ ids: [Int]) -> [(Windows.Item, CGImage?)] { ids.map { (Windows.Item(id: $0, title: "Window \($0)", isShrunk: false, isFront: false, element: nil, frame: CGRect(x: 0, y: 0, width: 1600, height: 1000)), nil) } }
+        model.set(items([1, 2, 3]))
+        let host = PreviewHost(rootView: PreviewContent(model: model))
+        host.onMove = { model.move(to: $0) }
+        let panel = NSPanel(contentRect: NSRect(origin: NSPoint(x: 300, y: 300), size: host.fittingSize), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        panel.contentView = host
+        panel.orderFrontRegardless()
+        defer { panel.close() }
+        try await Task.sleep(for: .milliseconds(ProcessInfo.processInfo.environment["CI"] == nil ? 200 : 2000))
+        let first = try #require(model.places[1]), point = panel.convertPoint(toScreen: NSPoint(x: first.midX, y: host.bounds.height - first.midY))
+        host.look(at: point)
+        #expect(model.pointed == 1)
+        model.set(items([2, 3]))
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(ProcessInfo.processInfo.environment["CI"] == nil ? 100 : 1000))
+        host.look(at: point)
+        #expect(model.pointed == 2)
+        host.look(at: NSPoint(x: 10, y: 10))
+        #expect(model.pointed == nil && !model.isOver)
+    }
+
+    @Test func filledWindowsLeaveRoomForOneDockOnly() {
+        let screen = NSRect(x: -1080, y: -200, width: 1080, height: 1920), visible = NSRect(x: -1080, y: -200, width: 1080, height: 1890)
+        #expect(Previews.free(visible, on: screen, side: .bottom, depth: 100) == NSRect(x: -1080, y: -100, width: 1080, height: 1790))
+        #expect(Previews.free(visible, on: screen, side: .left, depth: 100) == NSRect(x: -980, y: -200, width: 980, height: 1890))
+        #expect(Previews.free(visible, on: screen, side: .right, depth: 100) == NSRect(x: -1080, y: -200, width: 980, height: 1890))
+        // Apple's Dock already takes 120 at the same edge.
+        let less = NSRect(x: -1080, y: -80, width: 1080, height: 1770)
+        #expect(Previews.free(less, on: screen, side: .bottom, depth: 100) == less)
+    }
+
     @Test func aShrunkWindowKeepsItsLastPicture() throws {
         let model = PreviewModel(app: DockApp(id: "a", path: "/"), height: 130, room: 1200)
         let context = try #require(CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))

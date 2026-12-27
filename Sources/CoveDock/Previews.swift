@@ -61,8 +61,9 @@ final class Previews {
         }
         host.onScroll = { [weak model] x, y, isNew in
             guard let model, !model.isList else { return false }
+            // Windows on other desktops can only be brought to the front.
             if isNew { model.swipe = Swipe() }
-            if let way = model.swipe.move(x: x, y: y, side: dock.view.side), let window = model.windows.first(where: { $0.id == model.pointed }) {
+            if let way = model.swipe.move(x: x, y: y, side: dock.view.side), let window = model.windows.first(where: { $0.id == model.pointed }), window.element != nil {
                 if way == .away { model.act(window, .place(.all)) } else if !window.isShrunk { model.act(window, .shrink) }
             }
             return true
@@ -84,6 +85,8 @@ final class Previews {
                 try? await Task.sleep(for: .milliseconds(150))
                 misses = isBusy || hovered == entry || panel.frame.insetBy(dx: -16, dy: -16).contains(NSEvent.mouseLocation) ? 0 : misses + 1
                 if misses > 1 { break }
+                // After a window was closed, another one can be under a pointer that didn't move.
+                if !isBusy { host.look(at: NSEvent.mouseLocation) }
                 rounds += 1
                 guard rounds % 6 == 0 else { continue }
                 let now = await Windows.shared.all(of: running, largest: model.isList ? 0 : model.height * 4)
@@ -179,16 +182,20 @@ final class Previews {
 
     /// What the menu bar and a Dock that is always visible leave over, from the upper left corner.
     private func freeArea(_ screen: NSScreen) -> CGRect {
-        var area = screen.visibleFrame
-        if !Choices.isOn(Choices.hidesKey) {
-            let depth = Choices.layout.thickness + 10
-            switch Choices.side {
-            case .bottom: area.origin.y += depth; area.size.height -= depth
-            case .left: area.origin.x += depth; area.size.width -= depth
-            case .right: area.size.width -= depth
-            }
+        let all = NSScreen.screens.map(\.frame), docks = Edges.standing(all, at: Choices.side, onAll: Choices.isOn(Choices.everyScreenKey)).map { all[$0] }
+        let hasDock = !Choices.isOn(Choices.hidesKey) && docks.contains(screen.frame)
+        return cocoa(hasDock ? Self.free(screen.visibleFrame, on: screen.frame, side: Choices.side, depth: Choices.layout.thickness + 10) : screen.visibleFrame)
+    }
+
+    /// `visible` may already leave room for Apple's Dock at the same edge, which is not taken off twice.
+    static func free(_ visible: NSRect, on screen: NSRect, side: DockSide, depth: CGFloat) -> NSRect {
+        var area = visible
+        switch side {
+        case .bottom: area.origin.y = max(visible.minY, screen.minY + depth); area.size.height = visible.maxY - area.minY
+        case .left: area.origin.x = max(visible.minX, screen.minX + depth); area.size.width = visible.maxX - area.minX
+        case .right: area.size.width = min(visible.maxX, screen.maxX - depth) - visible.minX
         }
-        return cocoa(area)
+        return area
     }
 
     // MARK: Dragging a window out
@@ -290,9 +297,14 @@ final class PreviewHost<Content: View>: NSHostingView<Content> {
         self.area = area
     }
 
-    private func tell(_ event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        onMove(CGPoint(x: point.x, y: isFlipped ? point.y : bounds.height - point.y))
+    private func tell(_ event: NSEvent) { tell(convert(event.locationInWindow, from: nil)) }
+    private func tell(_ point: NSPoint) { onMove(CGPoint(x: point.x, y: isFlipped ? point.y : bounds.height - point.y)) }
+
+    /// Where the pointer is now, on the screen, without waiting until it moves.
+    func look(at place: NSPoint) {
+        guard let window else { return }
+        let point = convert(window.convertPoint(fromScreen: place), from: nil)
+        if bounds.contains(point) { tell(point) } else { onMove(nil) }
     }
 
     override func mouseMoved(with event: NSEvent) { super.mouseMoved(with: event); tell(event) }
