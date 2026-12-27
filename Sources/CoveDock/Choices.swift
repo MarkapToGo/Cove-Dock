@@ -48,7 +48,8 @@ enum Choices {
         set { store.set(try? JSONEncoder().encode(Array(newValue.prefix(12))), forKey: "RecentApps") }
     }
     static var folders: [String] {
-        get { store.stringArray(forKey: "Folders") ?? [] }
+        // Apple writes a slash at the end of a folder. Without it, the same folder is always the same text and never stands here twice.
+        get { (store.stringArray(forKey: "Folders") ?? []).map { $0.count > 1 && $0.hasSuffix("/") ? String($0.dropLast()) : $0 } }
         set { store.set(newValue, forKey: "Folders"); NotificationCenter.default.post(name: .dockChanged, object: nil) }
     }
 

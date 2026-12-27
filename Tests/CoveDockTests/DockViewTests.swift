@@ -437,6 +437,23 @@ import Testing
     }
 
     /// The first file covers most of the stack, the others show above it.
+    @Test func aFolderIsTheSameWithAndWithoutSlash() {
+        let before = Choices.folders
+        defer { Choices.folders = before }
+        Choices.folders = ["/usr/", "/", "/etc/hosts"]
+        #expect(Choices.folders == ["/usr", "/", "/etc/hosts"])
+        // Held over the Dock, the folder is already there, so there is no room for it.
+        let (view, window) = make(), board = NSPasteboard(name: .init("CoveDockTest.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        view.show([.app(DockApp(id: "test.Chess", path: "/System/Applications/Chess.app")), .separator(1)] + Choices.folders.map(DockEntry.folder) + [.trash])
+        run(view, 1)
+        board.writeObjects([URL(filePath: "/usr", directoryHint: .isDirectory) as NSURL])
+        let count = view.tiles.count
+        _ = view.draggingUpdated(Drag(board, window, NSPoint(x: view.bounds.midX + view.places[1].end, y: 40)))
+        #expect(view.tiles.count == count)
+        view.draggingExited(nil)
+    }
+
     @Test func aStackIsUpToDateAfterItsFolderWasMadeAnew() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "CoveDockTest-\(UUID().uuidString)"), path = folder.path, files = FileManager.default, stacks = FolderStacks.shared, before = Choices.folders
         defer { Choices.folders = before; try? files.removeItem(at: folder) }
