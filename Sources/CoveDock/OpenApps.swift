@@ -134,7 +134,8 @@ final class OpenApps: NSObject {
         }
     }
 
-    private func displayName(_ path: String) -> String {
+    /// As macOS shows it: in the language of the user, and without an ending that is hidden.
+    func displayName(_ path: String) -> String {
         let name = FileManager.default.displayName(atPath: path)
         return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
     }

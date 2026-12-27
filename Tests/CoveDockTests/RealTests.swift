@@ -44,6 +44,34 @@ import Testing
         #expect(NSWorkspace.shared.frontmostApplication == front)
     }
 
+    /// DOCK_FOLDERS=<folder for pictures>. A grid, a fan and a list with a file that was selected with the keyboard.
+    @Test(.enabled(if: value("DOCK_FOLDERS") != nil)) func showOpenFolders() async throws {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.accessory)
+        let files = await FolderPanel.read("/System/Applications", .name)
+        for view in [Choices.FolderView.grid, .fan, .list] {
+            let keys = FolderKeys(), content = FolderContent(folder: URL(filePath: "/System/Applications"), files: files, view: view, room: 700, keys: keys) { _ in }
+            let host = NSHostingView(rootView: content), window = NSPanel(contentRect: NSRect(origin: NSPoint(x: 900, y: 300), size: host.fittingSize), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.level = .floating
+            window.contentView = host
+            window.orderFrontRegardless()
+            try await Task.sleep(for: .milliseconds(500))
+            for code: UInt16 in [125, 125, 125] + (view == .fan ? [126, 126] : view == .grid ? [125, 125, 125, 125, 125, 124] : [125, 125, 125, 125, 125, 125, 125, 125, 125, 125, 125, 125, 125, 125, 125, 125, 125, 125, 125]) {
+                _ = keys.press(try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)), content)
+            }
+            try await Task.sleep(for: .milliseconds(700))
+            let picture = Process()
+            picture.executableURL = URL(filePath: "/usr/sbin/screencapture")
+            picture.arguments = ["-x", "-o", "-l\(window.windowNumber)", (Self.value("DOCK_FOLDERS") ?? "") + "/open-\(view.rawValue).png"]
+            try picture.run()
+            picture.waitUntilExit()
+            window.close()
+        }
+    }
+
     /// DOCK_SETTINGS=<folder for pictures>. The whole list at once, dark and light.
     @Test(.enabled(if: value("DOCK_SETTINGS") != nil)) func showTheSettings() async throws {
         _ = NSApplication.shared

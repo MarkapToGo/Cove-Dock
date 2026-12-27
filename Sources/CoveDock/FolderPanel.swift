@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import Combine
 import DockCore
 import QuickLookThumbnailing
@@ -31,7 +32,8 @@ final class FolderPanel {
         let view: Choices.FolderView = chosen == .automatic ? files.count <= 9 && dock.view.side == .bottom ? .fan : .grid : chosen == .fan && dock.view.side != .bottom ? .grid : chosen
         let screen = (NSScreen.screens.first { $0.frame.intersects(icon) } ?? NSScreen.screens[0]).visibleFrame.insetBy(dx: 8, dy: 0)
         let room = dock.view.side == .bottom ? screen.maxY - icon.maxY - 20 : screen.height - 16
-        let content = FolderContent(folder: URL(filePath: path, directoryHint: .isDirectory), files: files, view: view, room: room) { [weak self] url in
+        let keys = FolderKeys()
+        let content = FolderContent(folder: URL(filePath: path, directoryHint: .isDirectory), files: files, view: view, room: room, keys: keys) { [weak self] url in
             self?.close()
             if let url { OpenApps.shared.open(url) } else { OpenApps.shared.show(URL(filePath: path, directoryHint: .isDirectory)) }
         }
@@ -55,6 +57,7 @@ final class FolderPanel {
         place.y = min(max(place.y, screen.minY), screen.maxY - size.height)
         panel.setFrameOrigin(place)
         panel.onCancel = { [weak self] in self?.close() }
+        panel.onKey = { event in keys.press(event, content) }
         self.panel = panel
         self.path = path
         self.dock = dock
@@ -98,18 +101,50 @@ final class FolderPanel {
 
 private final class KeyPanel: NSPanel {
     var onCancel: () -> Void = {}
+    var onKey: (NSEvent) -> Bool = { _ in false }
+    override func keyDown(with event: NSEvent) { if !onKey(event) { super.keyDown(with: event) } }
     override var canBecomeKey: Bool { true }
     override func cancelOperation(_ sender: Any?) { onCancel() }
+}
+
+/// The file that was selected with the keyboard.
+final class FolderKeys: ObservableObject {
+    @Published private(set) var selected: Int?
+    private var search = KeySearch()
+
+    /// Whether the key was used.
+    func press(_ event: NSEvent, _ content: FolderContent) -> Bool {
+        let files = content.shown
+        func go(_ way: ArrowStep) { selected = way.next(from: selected, count: files.count, columns: content.columns, isFan: content.view == .fan) }
+        switch Int(event.keyCode) {
+        case kVK_LeftArrow: go(.left)
+        case kVK_RightArrow: go(.right)
+        case kVK_UpArrow: go(.up)
+        case kVK_DownArrow: go(.down)
+        case kVK_Return, kVK_ANSI_KeypadEnter:
+            guard let selected, files.indices.contains(selected) else { return false }
+            content.open(files[selected])
+        default:
+            guard event.modifierFlags.isDisjoint(with: [.command, .control]), let letters = event.characters, letters.first?.isLetter == true || letters.first?.isNumber == true else { return false }
+            if let found = search.type(letters, at: event.timestamp, in: files.map { OpenApps.shared.displayName($0.path) }) { selected = found }
+        }
+        return true
+    }
 }
 
 struct FolderContent: View {
     let folder: URL, files: [URL], view: Choices.FolderView
     /// How high it may become on this screen.
     var room: CGFloat = 1000
+    @ObservedObject var keys = FolderKeys()
     /// How many things of this height fit, beside what is always there.
     private func fits(_ height: CGFloat, beside other: CGFloat, atMost most: Int) -> Int { min(max(Int((room - other) / height), 1), most) }
     /// Nil opens the folder itself.
     let open: (URL?) -> Void
+
+    /// A fan shows only the first few files.
+    var shown: [URL] { view == .fan ? Array(files.prefix(fits(58, beside: 50, atMost: 9))) : files }
+    var columns: Int { view == .fan || view == .list ? 1 : min(max(Int(Double(files.count).squareRoot().rounded(.up)), 3), 7) }
 
     var body: some View {
         switch view {
@@ -122,21 +157,22 @@ struct FolderContent: View {
     private func icon(_ file: URL, _ size: CGFloat) -> some View { FilePicture(file: file, size: size) }
 
     private func button(_ file: URL, @ViewBuilder _ label: () -> some View) -> some View {
-        Button { open(file) } label: { label().contentShape(.rect) }.buttonStyle(.plain).onDrag { NSItemProvider(object: file as NSURL) }.help(file.lastPathComponent)
+        Button { open(file) } label: {
+            label().contentShape(.rect).background(Color.primary.opacity(keys.selected.map { shown[$0] == file } == true ? 0.18 : 0), in: .rect(cornerRadius: 9))
+        }.buttonStyle(.plain).onDrag { NSItemProvider(object: file as NSURL) }.help(OpenApps.shared.displayName(file.path))
     }
 
     private var openFolder: some View { Button { open(nil) } label: { Label(text("Open in Cove"), systemImage: "arrow.up.forward.app").contentShape(.rect) }.buttonStyle(.plain) }
 
     /// The first is at the bottom. The higher up, the further it leans to the right.
     private var fan: some View {
-        let shown = Array(files.prefix(fits(58, beside: 50, atMost: 9)))
         func lean(_ step: Int) -> CGFloat { CGFloat(step * step) * 0.55 }
         return VStack(alignment: .trailing, spacing: 6) {
             openFolder.padding(.horizontal, 12).padding(.vertical, 6).glassEffect(.regular, in: .capsule).offset(x: lean(shown.count))
             ForEach(Array(shown.enumerated().reversed()), id: \.element) { step, file in
                 button(file) {
                     HStack(spacing: 10) {
-                        Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle).padding(.horizontal, 10).padding(.vertical, 4).glassEffect(.regular, in: .capsule)
+                        Text(OpenApps.shared.displayName(file.path)).lineLimit(1).truncationMode(.middle).padding(.horizontal, 10).padding(.vertical, 4).glassEffect(.regular, in: .capsule)
                         icon(file, 52).rotationEffect(.degrees(Double(step) * 0.9))
                     }
                 }
@@ -147,7 +183,6 @@ struct FolderContent: View {
     }
 
     private var grid: some View {
-        let columns = min(max(Int(Double(files.count).squareRoot().rounded(.up)), 3), 7)
         let rows = (files.count + columns - 1) / columns, most = fits(110, beside: 85, atMost: 5)
         return VStack(spacing: 12) {
             Text(FileManager.default.displayName(atPath: folder.path)).font(.headline)
@@ -155,11 +190,11 @@ struct FolderContent: View {
                 ScrollView {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(92), spacing: 8), count: columns), spacing: 14) {
                         ForEach(files, id: \.self) { file in
-                            button(file) { VStack(spacing: 5) { icon(file, 60); Text(file.lastPathComponent).font(.system(size: 11.5)).lineLimit(2, reservesSpace: true).truncationMode(.middle).multilineTextAlignment(.center) }.frame(width: 92) }
+                            button(file) { VStack(spacing: 5) { icon(file, 60); Text(OpenApps.shared.displayName(file.path)).font(.system(size: 11.5)).lineLimit(2, reservesSpace: true).truncationMode(.middle).multilineTextAlignment(.center) }.frame(width: 92) }
                         }
                     }
                 }
-                .scrollIndicators(rows > most ? .automatic : .never).frame(width: CGFloat(columns) * 100 - 8, height: CGFloat(min(rows, most)) * 110 - 14)
+                .modifier(Follows(keys: keys, files: files)).scrollIndicators(rows > most ? .automatic : .never).frame(width: CGFloat(columns) * 100 - 8, height: CGFloat(min(rows, most)) * 110 - 14)
             }
             openFolder
         }
@@ -170,13 +205,25 @@ struct FolderContent: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(files, id: \.self) { file in
-                        button(file) { HStack(spacing: 8) { icon(file, 18); Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle); Spacer(minLength: 0) }.padding(.horizontal, 8).padding(.vertical, 4) }
+                        button(file) { HStack(spacing: 8) { icon(file, 18); Text(OpenApps.shared.displayName(file.path)).lineLimit(1).truncationMode(.middle); Spacer(minLength: 0) }.padding(.horizontal, 8).padding(.vertical, 4) }
                     }
                 }
             }
-            .frame(height: CGFloat(min(max(files.count, 1), fits(26, beside: 60, atMost: 18))) * 26)
+            .modifier(Follows(keys: keys, files: files)).frame(height: CGFloat(min(max(files.count, 1), fits(26, beside: 60, atMost: 18))) * 26)
             Divider()
             openFolder.padding(8)
+        }
+    }
+}
+
+/// Scrolls to the file that was selected with the keyboard.
+private struct Follows: ViewModifier {
+    @ObservedObject var keys: FolderKeys
+    let files: [URL]
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { reader in
+            content.onChange(of: keys.selected) { if let index = keys.selected, files.indices.contains(index) { reader.scrollTo(files[index]) } }
         }
     }
 }

@@ -314,6 +314,20 @@ import Testing
         view.mouseUp(with: try event(.leftMouseUp, 30))
     }
 
+    @Test func theKeyboardOpensAFileInAFolder() throws {
+        let files = ["Alpha", "Beta", "Gamma", "Delta", "Echo"].map { URL(filePath: "/tmp/\($0).txt") }, keys = FolderKeys()
+        var opened: [URL?] = []
+        let content = FolderContent(folder: URL(filePath: "/tmp"), files: files, view: .grid, keys: keys) { opened.append($0) }
+        func press(_ code: UInt16, _ letters: String = "") throws -> Bool { keys.press(try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: letters, charactersIgnoringModifiers: letters, isARepeat: false, keyCode: code)), content) }
+        #expect(try !press(36, "\r"), "nothing is selected yet")
+        for code: UInt16 in [125, 124, 125] { #expect(try press(code)) }
+        #expect(keys.selected == 4)
+        #expect(try press(5, "g") && keys.selected == 2 && press(36, "\r"))
+        #expect(opened == [files[2]])
+        #expect(OpenApps.shared.displayName("/System/Applications/TextEdit.app").hasSuffix(".app") == false && OpenApps.shared.displayName("/tmp/Alpha.txt") == "Alpha.txt")
+        #expect(try !press(53), "Escape closes the folder")
+    }
+
     @Test func foldersAndPreviewsStayOnSmallScreens() {
         let files = (0..<60).map { URL(filePath: "/tmp/File \($0).txt") }
         for room in [350.0, 500, 620, 900, 1300] {
