@@ -455,6 +455,40 @@ import Testing
         }
     }
 
+    @Test(arguments: DockSide.allCases) func aBadgeSitsOnTheIconAndAnAppThatAsksJumpsThreeTimes(side: DockSide) throws {
+        let (view, _) = make(side: side), signals = Signals.shared
+        defer { signals.take([:], []) }
+        let tile = view.tiles[2], rest = tile.icon.frame
+        for number in ["3", "128", "1.234.567"] {
+            signals.take(["test.Notes": number], [])
+            view.show(entries)
+            run(view, 0.1)
+            #expect(!tile.badge.isHidden && tile.number.string as? String == number)
+            #expect(tile.badge.frame.intersects(tile.icon.frame) && abs(tile.badge.frame.maxX - tile.icon.frame.maxX) < 3, "\(tile.badge.frame) on \(tile.icon.frame)")
+            #expect(tile.number.preferredFrameSize().width <= tile.badge.frame.width, "\(number) fits into its badge")
+            let others = view.tiles.filter { $0 !== tile && !$0.badge.isHidden }
+            #expect(others.isEmpty)
+        }
+        // Three jumps of 0.7 seconds, away from the edge of the screen, then it stands still again.
+        signals.take([:], ["test.Notes"])
+        view.show(entries)
+        #expect(tile.badge.isHidden)
+        let start = CACurrentMediaTime()
+        var highest: CGFloat = 0, landings = 0, wasUp = false
+        for frame in 0..<180 {
+            view.advance(by: 1 / 60, at: start + Double(frame) / 60)
+            let now = tile.icon.frame, up = switch side { case .bottom: now.minY - rest.minY; case .left: now.minX - rest.minX; case .right: rest.minX - now.minX }
+            highest = max(highest, up)
+            if up > 10 { wasUp = true } else if wasUp, up < 6 { landings += 1; wasUp = false }
+        }
+        #expect(landings == 3 && highest > 30 && highest <= 36, "\(landings) jumps, \(highest) high")
+        #expect(tile.icon.frame == rest)
+        // It still asks, but doesn't start over with every picture.
+        view.show(entries)
+        run(view, 0.35)
+        #expect(tile.icon.frame == rest)
+    }
+
     @Test func aFolderIsTheSameWithAndWithoutSlash() {
         let before = Choices.folders
         defer { Choices.folders = before }

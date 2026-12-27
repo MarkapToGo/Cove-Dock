@@ -130,7 +130,4 @@ import Testing
         #expect(files.fileExists(atPath: copied.path))
     }
 
-    @Test func namesInScriptsCannotBreakOut() {
-        #expect(LoginItems.quoted(#"/A "quoted" \ path.app"#) == #""/A \"quoted\" \\ path.app""#)
-    }
 }

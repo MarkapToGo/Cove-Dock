@@ -45,6 +45,11 @@ final class Signals {
             if let label, !label.isEmpty { badges[id] = label }
             if (answer?["LSWantsAttention"] as? NSNumber)?.boolValue == true, !app.isActive { asking.insert(id) }
         }
+        take(badges, asking)
+    }
+
+    /// Tells it only if something is different.
+    func take(_ badges: [String: String], _ asking: Set<String>) {
         guard badges != self.badges || asking != self.asking else { return }
         let new = asking.subtracting(self.asking)
         self.badges = badges
