@@ -78,36 +78,22 @@ final class OwnIcons {
         // The largest one inside counts, not the first.
         let pixels = image.representations.map { NSSize(width: max($0.pixelsWide, Int($0.size.width)), height: max($0.pixelsHigh, Int($0.size.height))) }
         guard let size = pixels.max(by: { $0.width * $0.height < $1.width * $1.height }), size.width >= 1, size.height >= 1 else { return nil }
-        guard let small = draw(32, { image.draw(in: $0) }) else { return nil }
+        guard let small = IconShape.draw(32, { image.draw(in: $0) }) else { return nil }
         let all = 0..<32
         func shade(_ x: Int, _ y: Int) -> CGFloat { small.colorAt(x: x, y: y)?.alphaComponent ?? 0 }
         let isFull = all.allSatisfy { x in all.allSatisfy { shade(x, $0) > 0.98 } }
         let touches = all.contains { shade($0, 0) > 0.1 || shade($0, 31) > 0.1 || shade(0, $0) > 0.1 || shade(31, $0) > 0.1 }
-        let tile = NSRect(x: 50, y: 50, width: 412, height: 412)
-        return draw(512) { whole in
+        let tile = IconShape.tile
+        return IconShape.draw(512) { whole in
             NSGraphicsContext.current?.imageInterpolation = .high
             if isFull, let context = NSGraphicsContext.current?.cgContext {
-                context.addPath(RoundedRectangle(cornerRadius: 94, style: .continuous).path(in: tile).cgPath)
+                context.addPath(IconShape.outline)
                 context.clip()
-                image.draw(in: Self.place(size, in: tile, fills: true))
+                image.draw(in: IconShape.place(size, in: tile, fills: true))
             } else {
-                image.draw(in: Self.place(size, in: touches && !isApp && file.pathExtension.lowercased() != "icns" ? tile : whole, fills: false))
+                image.draw(in: IconShape.place(size, in: touches && !isApp && file.pathExtension.lowercased() != "icns" ? tile : whole, fills: false))
             }
         }?.representation(using: .png, properties: [:])
-    }
-
-    private static func place(_ size: NSSize, in area: NSRect, fills: Bool) -> NSRect {
-        let x = area.width / size.width, y = area.height / size.height, scale = fills ? max(x, y) : min(x, y)
-        return NSRect(x: area.midX - size.width * scale / 2, y: area.midY - size.height * scale / 2, width: size.width * scale, height: size.height * scale)
-    }
-
-    private static func draw(_ side: Int, _ body: (NSRect) -> Void) -> NSBitmapImageRep? {
-        guard let picture = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)?.retagging(with: .sRGB) else { return nil }
-        NSGraphicsContext.saveGraphicsState()
-        defer { NSGraphicsContext.restoreGraphicsState() }
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: picture)
-        body(NSRect(x: 0, y: 0, width: side, height: side))
-        return picture
     }
 }
 

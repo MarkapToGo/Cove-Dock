@@ -158,3 +158,5 @@
 "Beta" = "Beta";
 "Change the icons of apps" = "アプリのアイコンを変更";
 "Adds “Change Icon …” to Options in the menu of an app. The app itself stays as it is. Your icons are kept when you switch this off." = "アプリのメニューの“オプション”に“アイコンを変更…”を追加します。アプリ自体は変わりません。オフにしてもアイコンは保存されたままです。";
+"Give all apps rounded icons" = "すべてのアプリのアイコンを角丸にする";
+"Square icons get round corners, icons of another shape a tile behind them. This mostly concerns games." = "四角いアイコンは角が丸くなり、ほかの形のアイコンには背景が付きます。主にゲームが対象です。";

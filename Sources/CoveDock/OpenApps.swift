@@ -13,6 +13,8 @@ final class OpenApps: NSObject {
     private var watch: NSKeyValueObservation?
     /// Icons as they are drawn, for all Docks together, and when the app was last changed.
     private var drawn: [String: (size: CGFloat, version: String, picture: AnyObject)] = [:]
+    /// Icons that got another shape, because looking at one takes a few thousandths of a second.
+    private var rounded: [String: (version: String, icon: NSImage)] = [:]
     private var settings: [NSKeyValueObservation] = [], trash: TrashWatch?
 
     func start() {
@@ -31,18 +33,21 @@ final class OpenApps: NSObject {
 
     func forgetIcons() {
         drawn = [:]
+        rounded = [:]
         NotificationCenter.default.post(name: .dockChanged, object: nil)
     }
 
     /// macOS can give the number of a program that has ended to another one, which must not get its icon.
     func forgetIcon(of process: pid_t) {
         drawn[DockApp(process: process, path: "").id] = nil
+        rounded[DockApp(process: process, path: "").id] = nil
         GameIcons.shared.forget(process)
     }
 
     /// Its icon was found later.
     func drawAgain(_ process: pid_t) {
         drawn[DockApp(process: process, path: "").id] = nil
+        rounded[DockApp(process: process, path: "").id] = nil
         NotificationCenter.default.post(name: .dockChanged, object: nil)
     }
 
@@ -194,7 +199,7 @@ final class OpenApps: NSObject {
         }
         switch entry {
         case .app(let app):
-            let own = OwnIcons.shared.version(of: app).map { " own \($0)" } ?? ""
+            let own = (OwnIcons.shared.version(of: app).map { " own \($0)" } ?? "") + (Choices.isOn(Choices.roundKey) ? " round" : "")
             return (app.process == nil ? app.path : app.id, (app.id == CalendarIcon.id ? "\(Calendar.current.startOfDay(for: .now))" : changed(app.path)) + own)
         // The date of a folder changes with every file in it, its icon does not.
         case .folder(let path):
@@ -213,18 +218,29 @@ final class OpenApps: NSObject {
     /// Neither clear nor tinted nor anything new.
     static var iconsAreColored: Bool { theme.isEmpty || theme.hasPrefix("Regular") }
 
+    /// As it is, without another shape.
+    private func plainIcon(of app: DockApp) -> NSImage? {
+        if let own = OwnIcons.shared.icon(of: app) { return own }
+        // A program without a package can have set an icon itself.
+        if app.process != nil, !app.path.hasSuffix(".app"), let icon = running(app)?.icon {
+            guard JavaIcon.isWanted(for: app.path, icon: icon) else { return icon }
+            if let process = app.process, let own = GameIcons.shared.icon(of: process) { return own }
+            return Self.iconsAreColored ? JavaIcon.draw(isDark: Self.iconsAreDark) : icon
+        }
+        if app.id == ClockIcon.id, let isDark = ClockIcon.isDark, let face = ClockIcon.face(on: icon(app.path), isDark: isDark) { return face }
+        return app.id == CalendarIcon.id ? CalendarIcon.draw(on: icon(app.path)) : icon(app.path)
+    }
+
     func icon(of entry: DockEntry) -> NSImage? {
         switch entry {
         case .app(let app):
-            if let own = OwnIcons.shared.icon(of: app) { return own }
-            // A program without a package can have set an icon itself.
-            if app.process != nil, !app.path.hasSuffix(".app"), let icon = running(app)?.icon {
-                guard JavaIcon.isWanted(for: app.path, icon: icon) else { return icon }
-                if let process = app.process, let own = GameIcons.shared.icon(of: process) { return own }
-                return Self.iconsAreColored ? JavaIcon.draw(isDark: Self.iconsAreDark) : icon
-            }
-            if app.id == ClockIcon.id, let isDark = ClockIcon.isDark, let face = ClockIcon.face(on: icon(app.path), isDark: isDark) { return face }
-            return app.id == CalendarIcon.id ? CalendarIcon.draw(on: icon(app.path)) : icon(app.path)
+            // The clear and tinted looks of macOS have no solid tile to compare with.
+            guard Choices.isOn(Choices.roundKey), Self.iconsAreColored, let (key, version) = version(of: entry) else { return plainIcon(of: app) }
+            if let known = rounded[key], known.version == version { return known.icon }
+            guard let icon = plainIcon(of: app) else { return nil }
+            let round = IconShape.fit(icon, isDark: Self.iconsAreDark)
+            rounded[key] = (version, round)
+            return round
         case .folder(let path): return (Choices.look(of: path) == .stack ? FolderStacks.shared.stack(of: path).picture : nil) ?? icon(path)
         case .drive(let path): return icon(path)
         case .window(let window): return self.icon(of: .app(window.app))

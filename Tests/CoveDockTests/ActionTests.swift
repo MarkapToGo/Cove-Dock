@@ -162,6 +162,31 @@ import Testing
         #expect(icon(256, 256) > 0.99 && icon(60, 60) > 0.99 && icon(40, 256) == 0)
     }
 
+    @Test func everyIconCanHaveTheShapeOfApples() async throws {
+        func icon(_ body: @escaping (NSRect) -> Void) -> NSImage { NSImage(size: NSSize(width: 512, height: 512), flipped: false) { NSColor.red.setFill(); body($0); return true } }
+        let square = icon { $0.fill() }, inner = icon { $0.insetBy(dx: 90, dy: 90).fill() }, circle = icon { NSBezierPath(ovalIn: $0).fill() }
+        let wide = icon { $0.insetBy(dx: 0, dy: 120).fill() }, large = icon { NSBezierPath(roundedRect: $0, xRadius: 115, yRadius: 115).fill() }, nothing = icon { _ in }
+        #expect(IconShape.look(at: square)?.kind == .square && IconShape.look(at: inner)?.kind == .square)
+        #expect(IconShape.look(at: circle)?.kind == .free && IconShape.look(at: wide)?.kind == .free)
+        #expect(IconShape.look(at: large)?.kind == .rounded && IconShape.look(at: nothing) == nil)
+        let apple = NSWorkspace.shared.icon(forFile: "/System/Applications/Calculator.app")
+        #expect(IconShape.look(at: apple)?.kind == .fits && IconShape.fit(apple, isDark: false) === apple && IconShape.fit(nothing, isDark: false) === nothing)
+        for other in [square, inner, circle, wide, large] {
+            for isDark in [false, true] {
+                let new = IconShape.fit(other, isDark: isDark)
+                #expect(IconShape.look(at: new)?.kind == .fits)
+                #expect(IconShape.fit(new, isDark: isDark) === new, "never twice")
+            }
+        }
+        try await withChoices {
+            defer { UserDefaults.standard.removeObject(forKey: Choices.roundKey) }
+            let app = DockEntry.app(DockApp(id: "com.apple.calculator", path: "/System/Applications/Calculator.app")), before = OpenApps.shared.icon(of: app)?.tiffRepresentation
+            UserDefaults.standard.set(true, forKey: Choices.roundKey)
+            #expect(OpenApps.shared.icon(of: app)?.tiffRepresentation == before)
+            #expect(OpenApps.shared.icon(of: app) === OpenApps.shared.icon(of: app))
+        }
+    }
+
     /// Every modpack runs as the same Java.
     @Test func eachGameKeepsItsOwnChoice() async throws {
         let work = FileManager.default.temporaryDirectory.appending(path: "cove-icons-\(UUID().uuidString)"), before = OwnIcons.shared.folder

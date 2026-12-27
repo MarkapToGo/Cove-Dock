@@ -158,3 +158,5 @@
 "Beta" = "Beta";
 "Change the icons of apps" = "Change the icons of apps";
 "Adds “Change Icon …” to Options in the menu of an app. The app itself stays as it is. Your icons are kept when you switch this off." = "Adds “Change Icon …” to Options in the menu of an app. The app itself stays as it is. Your icons are kept when you switch this off.";
+"Give all apps rounded icons" = "Give all apps rounded icons";
+"Square icons get round corners, icons of another shape a tile behind them. This mostly concerns games." = "Square icons get round corners, icons of another shape a tile behind them. This mostly concerns games.";

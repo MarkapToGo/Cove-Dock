@@ -158,3 +158,5 @@
 "Beta" = "Beta";
 "Change the icons of apps" = "앱 아이콘 변경";
 "Adds “Change Icon …” to Options in the menu of an app. The app itself stays as it is. Your icons are kept when you switch this off." = "앱 메뉴의 옵션에 ‘아이콘 변경…’을 추가합니다. 앱 자체는 바뀌지 않습니다. 꺼도 선택한 아이콘은 보관됩니다.";
+"Give all apps rounded icons" = "모든 앱에 둥근 아이콘 적용";
+"Square icons get round corners, icons of another shape a tile behind them. This mostly concerns games." = "사각형 아이콘은 모서리가 둥글어지고 다른 모양의 아이콘에는 배경이 추가됩니다. 주로 게임에 해당합니다.";

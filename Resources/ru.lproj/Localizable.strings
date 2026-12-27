@@ -158,3 +158,5 @@
 "Beta" = "Beta";
 "Change the icons of apps" = "Изменять значки приложений";
 "Adds “Change Icon …” to Options in the menu of an app. The app itself stays as it is. Your icons are kept when you switch this off." = "Добавляет «Изменить значок…» в «Параметры» меню приложения. Само приложение не меняется. Ваши значки сохраняются и после выключения.";
+"Give all apps rounded icons" = "Скруглять значки всех приложений";
+"Square icons get round corners, icons of another shape a tile behind them. This mostly concerns games." = "Квадратные значки получают скруглённые углы, а значки другой формы — подложку. В основном это касается игр.";

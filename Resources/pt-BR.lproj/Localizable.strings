@@ -158,3 +158,5 @@
 "Beta" = "Beta";
 "Change the icons of apps" = "Alterar os ícones dos apps";
 "Adds “Change Icon …” to Options in the menu of an app. The app itself stays as it is. Your icons are kept when you switch this off." = "Adiciona “Alterar Ícone…” a Opções no menu de um app. O app em si não é alterado. Seus ícones são mantidos ao desativar.";
+"Give all apps rounded icons" = "Dar ícones arredondados a todos os apps";
+"Square icons get round corners, icons of another shape a tile behind them. This mostly concerns games." = "Ícones quadrados recebem cantos arredondados, e os de outro formato, um fundo. Isso afeta principalmente jogos.";

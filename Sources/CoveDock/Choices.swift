@@ -7,7 +7,7 @@ enum Choices {
     static let tileKey = "Tile", largestKey = "Largest", growsKey = "Grows", sideKey = "Side", hidesKey = "Hides", jumpsKey = "Jumps", dotsKey = "Dots"
     static let recentKey = "Recent", everyScreenKey = "EveryScreen", intoAppKey = "MinimizesIntoApp", previewsKey = "Previews"
     static let peekKey = "Peeks", previewHeightKey = "PreviewHeight", menuIconKey = "MenuIcon"
-    static let drivesKey = "Drives", clickAgainKey = "ClickMinimizes", ownScreenKey = "OwnScreenOnly", ownIconsKey = "OwnIcons"
+    static let drivesKey = "Drives", clickAgainKey = "ClickMinimizes", ownScreenKey = "OwnScreenOnly", ownIconsKey = "OwnIcons", roundKey = "RoundIcons"
     static let sizes: ClosedRange<Double> = 16...128
 
     private static var store: UserDefaults { .standard }

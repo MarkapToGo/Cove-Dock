@@ -158,3 +158,5 @@
 "Beta" = "Beta";
 "Change the icons of apps" = "更改 App 图标";
 "Adds “Change Icon …” to Options in the menu of an app. The app itself stays as it is. Your icons are kept when you switch this off." = "在 App 菜单的“选项”中添加“更改图标…”。App 本身不会改变。关闭后,你的图标仍会保留。";
+"Give all apps rounded icons" = "为所有 App 使用圆角图标";
+"Square icons get round corners, icons of another shape a tile behind them. This mostly concerns games." = "方形图标会变为圆角,其他形状的图标会加上底板。主要影响游戏。";
