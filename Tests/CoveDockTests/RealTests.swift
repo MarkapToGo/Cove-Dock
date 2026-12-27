@@ -93,6 +93,53 @@ import Testing
         }
     }
 
+    /// DOCK_WHOLE=<seconds>. Whole Docks on the real screens: keyboard, open folders, changed settings and rebuilt Docks in a random order.
+    @Test(.enabled(if: value("DOCK_WHOLE") != nil)) func wholeDocksSurviveAnything() async throws {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.accessory)
+        Choices.prepare()
+        let store = UserDefaults.standard, keys = [Choices.tileKey, Choices.growsKey, Choices.largestKey, Choices.sideKey, Choices.hidesKey, "Folders"], before = keys.map { store.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, before) { store.set(value, forKey: key) } }
+        store.set(["/System/Applications", "/usr", "/etc/hosts", "/not/there"], forKey: "Folders")
+        let windows = NSApp.windows.count
+        var docks = NSScreen.screens.map(DockController.init), counts: [Int: Int] = [:]
+        let end = Date.now.addingTimeInterval(Double(Self.value("DOCK_WHOLE") ?? "") ?? 20)
+        while Date.now < end {
+            let kind = Int.random(in: 0..<9), dock = try #require(docks.randomElement()), frame = NSScreen.screens.randomElement()!.frame
+            counts[kind, default: 0] += 1
+            switch kind {
+            case 0: dock.takeKeys()
+            case 1: dock.giveKeys()
+            case 2: for _ in 0..<5 { for one in docks { one.pointerMoved(to: NSPoint(x: .random(in: frame.minX...frame.maxX), y: frame.minY + .random(in: 0...150)), hides: store.bool(forKey: Choices.hidesKey), grows: true) } }
+            case 3: FolderPanel.shared.toggle(["/System/Applications", "/usr", "/not/there"].randomElement()!, icon: NSRect(x: frame.midX, y: frame.minY + 20, width: 60, height: 60), dock: dock)
+            case 4: FolderPanel.shared.close()
+            case 5:
+                store.set(DockSide.allCases.randomElement()!.rawValue, forKey: Choices.sideKey)
+                store.set(Double(Int.random(in: 16...128)), forKey: Choices.tileKey)
+                store.set(Bool.random(), forKey: Choices.hidesKey)
+                store.set(Bool.random(), forKey: Choices.growsKey)
+                for one in docks { one.apply() }
+            case 6:
+                Previews.shared.dismiss(nil)
+                FolderPanel.shared.close()
+                for one in docks { one.close() }
+                docks = NSScreen.screens.map(DockController.init)
+            case 7: for one in docks { one.peek(.milliseconds(200)) }
+            default: for one in docks { one.refresh() }
+            }
+            try await Task.sleep(for: .milliseconds(Int.random(in: 0...160)))
+            #expect(docks.count(where: \.hasKeys) <= 1)
+        }
+        Previews.shared.dismiss(nil)
+        FolderPanel.shared.close()
+        for one in docks { one.close() }
+        docks = []
+        try await Task.sleep(for: .seconds(1))
+        let left = NSApp.windows.filter(\.isVisible)
+        #expect(left.isEmpty, "\(left)")
+        print("whole: \(counts.sorted { $0.key < $1.key }.map(\.value)), windows \(windows) → \(NSApp.windows.count)")
+    }
+
     /// DOCK_ASSIGN=<bundle identifier of a running throwaway app>. Its windows go to another desktop.
     @Test(.enabled(if: value("DOCK_ASSIGN") != nil)) func anAppGoesToItsDesktop() async throws {
         let id = try #require(Self.value("DOCK_ASSIGN")), app = try #require(NSRunningApplication.runningApplications(withBundleIdentifier: id).first)
