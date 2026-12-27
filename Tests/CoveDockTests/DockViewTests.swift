@@ -12,6 +12,7 @@ import Testing
         let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let view = DockView(frame: frame, layout: DockLayout(tile: 70, largest: grows ? 112 : 70), side: side)
+        view.isCalm = false
         window.contentView = view
         view.show(entries)
         view.isShown = true
@@ -298,6 +299,7 @@ import Testing
         window.isReleasedWhenClosed = false
         Choices.tile = 128
         let view = DockView(frame: frame, layout: Choices.layout)
+        view.isCalm = false
         window.contentView = view
         view.show(entries)
         view.isShown = true
@@ -562,6 +564,7 @@ import Testing
         let system = ["Mail", "Calendar", "Notes", "Music", "Photos", "Maps", "Messages"].map { app($0 == "Calendar" ? CalendarIcon.id : "com.apple.\($0)", "/System/Applications/\($0).app") }
         let entries = [app("com.apple.Safari", "/Applications/Safari.app")] + system[..<4] + [.app(cove)] + system[4...] + [.separator(1), .folder("/Library"), .trash]
         let dock = DockView(frame: NSRect(x: 0, y: 0, width: 1300, height: 300), layout: DockLayout(tile: 64, largest: 96), side: .bottom)
+        dock.isCalm = false
         dock.show(entries)
         dock.isShown = true
         dock.isHeld = true
@@ -666,6 +669,7 @@ import Testing
         let back = window(NSColor(srgbRed: 0.1, green: 0.8, blue: 0.3, alpha: 1)), front = window(.clear)
         defer { back.orderOut(nil); front.orderOut(nil) }
         let view = DockView(frame: NSRect(origin: .zero, size: frame.size), layout: DockLayout(tile: 70, largest: 100))
+        view.isCalm = false
         front.contentView = view
         view.show((environment["DOCK_APPS"] ?? "").split(separator: ":").map { .app(DockApp(id: "test.\($0)", path: String($0))) } + [.separator(1), .trash])
         view.isShown = true
@@ -878,6 +882,22 @@ import Testing
     }
 
     /// From the same film: the left end of the bar moves inwards by up to 59 points, together with the height that can still be seen.
+    /// With "Reduce motion" everything is in its place at once.
+    @Test func nothingGlidesWhenTheMacIsCalm() {
+        let (view, _) = make()
+        view.isCalm = true
+        view.pointer = point(view, 2)
+        view.advance(by: 1 / 60, at: 1)
+        #expect(view.places[2].size > 100)
+        var isGone = false
+        view.onHidden = { isGone = true }
+        view.show(Array(entries.dropFirst()))
+        view.pointer = nil
+        view.isShown = false
+        for frame in 2..<5 { view.advance(by: 1 / 60, at: Double(frame)) }
+        #expect(isGone && view.tiles.count == entries.count - 1)
+    }
+
     @Test func iconsShrinkWhileItSlidesAway() {
         let (view, _) = make()
         run(view, 1)

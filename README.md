@@ -25,7 +25,7 @@ Cove Dock takes the place of Apple's Dock while it runs, on every screen and wit
 - **Act right on the picture:** Close, minimize, full screen. The purple button ends an app that hangs.
 - **Look before you click:** Rest on a picture: the window shows in full size, where it really is.
 - **Drag a window out:** Drop its picture on any screen, and the window moves there.
-- **Folders open in place:** As a fan, a grid or a list, and closed as a folder or a stack.
+- **Folders open in place:** Files can stand there too. As a fan, a grid or a list, and closed as a folder or a stack.
 - **One on every screen:** Each screen has its own Dock. No more fetching it from another one.
 - **Left, right or all:** With a right click on a picture
 - **Swipe:** Up fills, down minimizes
@@ -37,7 +37,7 @@ Cove Dock takes the place of Apple's Dock while it runs, on every screen and wit
 - **Minimized windows:** As a small picture in the Dock
 - **Left, bottom or right:** Like Apple’s Dock
 - **Your settings:** Copied from Apple’s Dock
-- **Keyboard:** ⌃F3, then arrows or letters. Return opens, Esc ends.
+- **Keyboard:** ⌃F3, then arrows or letters, also in open folders. Return opens, Esc ends.
 - **Downloads:** A bar on their folder shows how far they are
 - **Assign To:** Apps open on the desktop you choose
 - **A way back:** ⌥⌘D shows Apple’s Dock
@@ -89,7 +89,7 @@ cd Cove-Dock
 open "build/Cove Dock.app"
 ```
 
-You need macOS 26 or later. So far it is only tested on macOS 27 with Apple silicon. Open the app a second time to see its settings.
+You need macOS 26 or later. So far it is only tested on macOS 27 with Apple silicon. You get to the settings from the menu bar, with a right click on the dividing line in the Dock, or by opening the app a second time.
 
 **Two permissions are optional.** The Dock itself works without them, window previews need the first:
 
@@ -106,7 +106,8 @@ You need macOS 26 or later. So far it is only tested on macOS 27 with Apple sili
 
 | Command | What it does |
 |:--|:--|
-| `swift test` | Runs the tests |
+| `./scripts/test.sh` | Runs the tests |
+| `./scripts/make-dmg.sh` | Packs the built app into an installer |
 | `./scripts/install.sh` | Puts the built app into Applications |
 | `./scripts/make-icon.sh` | Compiles the icon after a change in Icon Composer (needs Xcode) |
 | `./scripts/pictures.sh` | Draws the pictures on this page |

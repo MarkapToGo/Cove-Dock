@@ -159,6 +159,8 @@ private final class SystemState: ObservableObject {
 
     func setOpensAtLogin(_ isOn: Bool) {
         do { if isOn { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch { DockActions.alert(text("This could not be changed."), error.localizedDescription, [text("OK")]) }
+        // Turned off there once, macOS asks the user to turn it on in the same place.
+        if isOn, SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
         refresh()
     }
 }

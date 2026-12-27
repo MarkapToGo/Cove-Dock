@@ -73,6 +73,8 @@ final class DockView: NSView {
             move()
         }
     }
+    /// Nothing glides. Left empty, it is what the user chose for the whole Mac.
+    var isCalm: Bool?
     /// Whether the icons grow under the pointer.
     var grows = true { didSet { if grows != oldValue { move() } } }
     /// An open folder keeps its Dock on screen.
@@ -289,7 +291,7 @@ final class DockView: NSView {
     }
 
     func advance(by time: Double, at now: CFTimeInterval) {
-        let isCalm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let isCalm = isCalm ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         var isMoving = false
         func approach(_ value: inout CGFloat, _ goal: CGFloat, _ speed: Double, _ enough: CGFloat = 0.002) {
             value += (goal - value) * (isCalm ? 1 : 1 - exp(-time * speed))
