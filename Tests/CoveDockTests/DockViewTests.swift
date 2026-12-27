@@ -498,7 +498,9 @@ import Testing
         panel.contentView = host
         panel.orderFrontRegardless()
         defer { panel.close() }
-        try await Task.sleep(for: .milliseconds(200))
+        // The machines of GitHub draw much slower.
+        let isSlow = ProcessInfo.processInfo.environment["CI"] != nil
+        try await Task.sleep(for: .milliseconds(isSlow ? 2000 : 200))
         let height = host.bounds.height, width = host.bounds.width
         func send(_ kind: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) async throws {
             let event = try #require(NSEvent.mouseEvent(with: kind, location: NSPoint(x: x, y: height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
@@ -508,7 +510,7 @@ import Testing
             case .rightMouseDown: host.rightMouseDown(with: event)
             default: panel.sendEvent(event)
             }
-            try await Task.sleep(for: .milliseconds(60))
+            try await Task.sleep(for: .milliseconds(isSlow ? 350 : 60))
         }
         func click(_ x: CGFloat, _ y: CGFloat) async throws {
             try await send(.mouseMoved, x, y)
