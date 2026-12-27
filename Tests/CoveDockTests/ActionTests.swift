@@ -15,7 +15,7 @@ import Testing
 
 /// What happens when something is chosen in a menu or let go over the Dock. Only throwaway files and the choices of the test itself.
 @MainActor @Suite(.serialized) struct ActionTests {
-    private static let keys = ["Tile", "Largest", "Grows", "Side", "Hides", "Jumps", "Dots", "Recent", "MinimizesIntoApp", "Kept", "Folders", "FolderViews", "FolderLooks", "FolderOrders", "RecentApps"]
+    private static let keys = ["Tile", "Largest", "Grows", "Side", "Hides", "Jumps", "Dots", "Recent", "MinimizesIntoApp", "Kept", "Folders", "FolderViews", "FolderLooks", "FolderOrders", "RecentApps", "MenuIcon", "MenuIconStyle"]
 
     /// The choices are as before afterwards.
     private func withChoices(_ body: () async throws -> Void) async throws {
@@ -25,6 +25,40 @@ import Testing
         defer { for (key, value) in zip(Self.keys, before) { store.set(value, forKey: key) } }
         for key in Self.keys { store.removeObject(forKey: key) }
         try await body()
+    }
+
+    /// One color by default, others or none if wanted, and an own picture as large as the rest.
+    @Test func theIconInTheMenuBarCanBeChanged() async throws {
+        try await withChoices {
+            Choices.prepare()
+            let folder = FileManager.default.temporaryDirectory.appending(path: "cove-menu-\(UUID().uuidString)", directoryHint: .isDirectory), usual = MenuIcon.folder
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            MenuIcon.folder = folder
+            let menu = StatusMenu()
+            defer { MenuIcon.chosen = .none; menu.show(); MenuIcon.folder = usual; try? FileManager.default.removeItem(at: folder) }
+            #expect(MenuIcon.chosen == .face)
+            menu.show()
+            #expect(menu.item?.button?.image?.isTemplate == true && menu.item?.button?.image?.size == NSSize(width: 18, height: 18))
+            MenuIcon.chosen = .color
+            menu.show()
+            #expect(menu.item?.button?.image?.isTemplate == false && menu.item?.button?.image?.size == NSSize(width: 18, height: 18))
+            MenuIcon.chosen = .none
+            menu.show()
+            #expect(menu.item == nil && MenuIcon.chosen == .none)
+            // No picture yet: the usual one.
+            MenuIcon.chosen = .own
+            #expect(MenuIcon.chosen == .face)
+            let red = NSImage(size: NSSize(width: 200, height: 200), flipped: false) { NSColor.red.setFill(); $0.fill(); return true }
+            let file = folder.appending(path: "red.tiff")
+            try #require(red.tiffRepresentation).write(to: file)
+            try MenuIcon.take(file)
+            menu.show()
+            #expect(MenuIcon.chosen == .own)
+            let image = try #require(menu.item?.button?.image), map = try #require(IconShape.draw(18) { image.draw(in: $0) })
+            #expect((map.colorAt(x: 9, y: 9)?.redComponent ?? 0) > 0.8 && (map.colorAt(x: 2, y: 9)?.alphaComponent ?? 0) > 0.8, "fills the place")
+            #expect(throws: (any Error).self) { try MenuIcon.take(folder.appending(path: "missing.png")) }
+            #expect(Set(MenuIcon.allCases.map(\.title)).count == 5)
+        }
     }
 
     /// Every entry with its submenus, as "Options/Keep in Dock".

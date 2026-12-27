@@ -50,6 +50,7 @@ Cove Dock takes the place of Apple's Dock while it runs, on every screen. It is 
 - **Downloads:** A bar on their folder shows how far they are
 - **Assign To:** Apps open on the desktop you choose
 - **A way back:** ⌥⌘D shows Apple’s Dock
+- **Icon in the menu bar:** The face of Cove Dock, one of your own pictures, or none, from version 0.1.2.
 - **Rounded icons:** Icons of another shape get that of the others. Switch it on in the settings, from version 0.1.1.
 - **Your own icons (beta):** Choose another picture for any app. Switch it on in the settings, from version 0.1.1.
 - **Ten languages:** The same as Cove

@@ -6,7 +6,7 @@ enum Choices {
     /// The names under which the choices are stored. The settings window uses them too.
     static let tileKey = "Tile", largestKey = "Largest", growsKey = "Grows", sideKey = "Side", hidesKey = "Hides", jumpsKey = "Jumps", dotsKey = "Dots"
     static let recentKey = "Recent", everyScreenKey = "EveryScreen", intoAppKey = "MinimizesIntoApp", previewsKey = "Previews"
-    static let peekKey = "Peeks", previewHeightKey = "PreviewHeight", menuIconKey = "MenuIcon"
+    static let peekKey = "Peeks", previewHeightKey = "PreviewHeight", menuIconKey = "MenuIcon", menuIconStyleKey = "MenuIconStyle"
     static let drivesKey = "Drives", clickAgainKey = "ClickMinimizes", ownScreenKey = "OwnScreenOnly", ownIconsKey = "OwnIcons", roundKey = "RoundIcons"
     static let sizes: ClosedRange<Double> = 16...128
 

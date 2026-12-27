@@ -111,7 +111,6 @@
 "Desktop on Display %@" = "Рабочий стол на дисплее %@";
 "None" = "Нет";
 "Window Previews" = "Просмотр окон";
-"Show icon in the menu bar" = "Показывать значок в строке меню";
 "Without it you get here by opening Cove Dock again, or with a right click on the dividing line in the Dock." = "Без него сюда можно попасть, открыв Cove Dock ещё раз или щёлкнув правой кнопкой разделительную линию в Dock.";
 "Set Up …" = "Настроить…";
 "Set Up" = "Настроить";
@@ -160,3 +159,7 @@
 "Adds “Change Icon …” to Options in the menu of an app. The app itself stays as it is. Your icons are kept when you switch this off." = "Добавляет «Изменить значок…» в «Параметры» меню приложения. Само приложение не меняется. Ваши значки сохраняются и после выключения.";
 "Give all apps rounded icons" = "Скруглять значки всех приложений";
 "Square icons get round corners, icons of another shape a tile behind them. This mostly concerns games." = "Квадратные значки получают скруглённые углы, а значки другой формы — подложку. В основном это касается игр.";
+"Icon in the menu bar" = "Значок в строке меню";
+"Cove Dock in color" = "Cove Dock в цвете";
+"Own picture" = "Своё изображение";
+"Choose …" = "Выбрать…";

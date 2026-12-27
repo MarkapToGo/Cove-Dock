@@ -40,7 +40,6 @@ struct SettingsView: View {
     @AppStorage(Choices.previewsKey) private var previews = true
     @AppStorage(Choices.peekKey) private var peeks = true
     @AppStorage(Choices.previewHeightKey) private var previewHeight = 130.0
-    @AppStorage(Choices.menuIconKey) private var menuIcon = true
     @AppStorage(Choices.drivesKey) private var drives = true
     @AppStorage(Choices.clickAgainKey) private var clickAgain = false
     @AppStorage(Choices.ownScreenKey) private var ownScreen = false
@@ -110,10 +109,7 @@ struct SettingsView: View {
                     Text(text("It comes back by itself when this Dock is closed or crashes. If it ever stays away, press ⌥⌘D."))
                 }
                 Toggle(isOn: Binding { system.opensAtLogin } set: { system.setOpensAtLogin($0) }) { Text(text("Open at login")) }
-                Toggle(isOn: $menuIcon) {
-                    Text(text("Show icon in the menu bar"))
-                    Text(text("Without it you get here by opening Cove Dock again, or with a right click on the dividing line in the Dock."))
-                }
+                MenuIconPicker()
             }
             if !needsPermission { permissions }
             UpdateSettings()
@@ -129,7 +125,7 @@ struct SettingsView: View {
         }
         .formStyle(.grouped).frame(width: 500, height: height)
         .onChange(of: [tile, largest]) { Choices.changed() }
-        .onChange(of: [grows, intoApp, hides, jumps, dots, recent, everyScreen, menuIcon]) { Choices.changed() }
+        .onChange(of: [grows, intoApp, hides, jumps, dots, recent, everyScreen]) { Choices.changed() }
         .onChange(of: side) { Choices.changed() }
         .onChange(of: [ownIcons, roundIcons]) { NotificationCenter.default.post(name: .dockChanged, object: nil) }
         .onChange(of: drives) { if !drives { Choices.hiddenDrives = [] }; Choices.changed() }

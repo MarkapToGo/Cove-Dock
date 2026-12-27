@@ -137,22 +137,29 @@ enum TileMenu {
 
 /// The small menu at the top of the screen. This Dock has no menu bar of its own.
 final class StatusMenu: NSObject, NSMenuDelegate {
-    private var item: NSStatusItem?
+    private(set) var item: NSStatusItem?
 
     /// Follows the settings.
     func show() {
-        guard Choices.isOn(Choices.menuIconKey) else {
+        let icon = MenuIcon.chosen
+        guard icon != .none else {
             if let item { NSStatusBar.system.removeStatusItem(item) }
             item = nil
             return
         }
+        defer { draw(icon) }
         guard item == nil else { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "dock.rectangle", accessibilityDescription: text("Dock of Cove"))
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
         self.item = item
+    }
+
+    /// A new own picture has the same name as the one before, so it is always read again.
+    private func draw(_ icon: MenuIcon) {
+        item?.button?.image = icon.image ?? MenuIcon.drawing
+        item?.button?.setAccessibilityLabel(text("Dock of Cove"))
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {

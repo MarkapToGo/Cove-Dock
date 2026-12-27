@@ -111,7 +111,6 @@
 "Desktop on Display %@" = "Scrivania su schermo %@";
 "None" = "Nessuna";
 "Window Previews" = "Anteprime delle finestre";
-"Show icon in the menu bar" = "Mostra l’icona nella barra dei menu";
 "Without it you get here by opening Cove Dock again, or with a right click on the dividing line in the Dock." = "Senza l’icona arrivi qui riaprendo Cove Dock o con un clic destro sulla linea di divisione del Dock.";
 "Set Up …" = "Configura…";
 "Set Up" = "Configura";
@@ -160,3 +159,7 @@
 "Adds “Change Icon …” to Options in the menu of an app. The app itself stays as it is. Your icons are kept when you switch this off." = "Aggiunge “Cambia icona…” a Opzioni nel menu di un’app. L’app rimane invariata. Le tue icone restano salvate se disattivi l’opzione.";
 "Give all apps rounded icons" = "Dai icone arrotondate a tutte le app";
 "Square icons get round corners, icons of another shape a tile behind them. This mostly concerns games." = "Le icone quadrate ricevono angoli arrotondati, quelle di altra forma uno sfondo. Riguarda soprattutto i giochi.";
+"Icon in the menu bar" = "Icona nella barra dei menu";
+"Cove Dock in color" = "Cove Dock a colori";
+"Own picture" = "Immagine personale";
+"Choose …" = "Scegli…";
