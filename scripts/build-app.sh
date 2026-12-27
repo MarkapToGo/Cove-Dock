@@ -17,5 +17,11 @@ cp Resources/Info.plist "$app/Contents/"
 [ -z "${COVE_BUILD:-}" ] || plutil -replace CFBundleVersion -string "$COVE_BUILD" "$app/Contents/Info.plist"
 cp -R Resources/*.lproj "$app/Contents/Resources/"
 cp Resources/CompiledIcon/* "$app/Contents/Resources/"
-codesign --force --sign - "$app"
+# With the certificate that Cove uses too (see build-signed.sh), macOS sees every version as the same app and keeps the
+# permissions the user gave. Without one the copy is signed for this Mac only.
+if [ -n "${COVE_IDENTITY:-}" ]; then
+    codesign --force --sign "$COVE_IDENTITY" --keychain "$COVE_KEYCHAIN" --timestamp=none "$app"
+else
+    codesign --force --sign - "$app"
+fi
 echo "Built $app"
