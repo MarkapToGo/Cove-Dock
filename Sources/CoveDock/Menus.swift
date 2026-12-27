@@ -127,7 +127,14 @@ enum TileMenu {
 final class StatusMenu: NSObject, NSMenuDelegate {
     private var item: NSStatusItem?
 
+    /// Follows the settings.
     func show() {
+        guard Choices.isOn(Choices.menuIconKey) else {
+            if let item { NSStatusBar.system.removeStatusItem(item) }
+            item = nil
+            return
+        }
+        guard item == nil else { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "dock.rectangle", accessibilityDescription: text("Dock of Cove"))
         let menu = NSMenu()

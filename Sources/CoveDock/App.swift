@@ -15,6 +15,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let delegate = AppDelegate()
         app.delegate = delegate
         app.setActivationPolicy(.accessory)
+        // Never seen, because this Dock has no menu bar, but ⌘W closes the settings with it.
+        let bar = NSMenu(), window = NSMenuItem()
+        window.submenu = NSMenu()
+        window.submenu?.addItem(withTitle: "Close", action: #selector(NSWindow.performClose), keyEquivalent: "w")
+        bar.addItem(window)
+        app.mainMenu = bar
         withExtendedLifetime(delegate) { app.run() }
     }
 
@@ -104,6 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func followSettings() {
+        menu.show()
         FolderProgress.shared.follow(Choices.folders)
         if AppleDockKeeper.isHidden { DockKey.take() } else { DockKey.giveBack() }
     }

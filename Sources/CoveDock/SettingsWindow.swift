@@ -14,6 +14,7 @@ final class SettingsWindow {
             window.title = text("Dock Settings")
             window.styleMask = [.titled, .closable, .fullSizeContentView]
             window.isReleasedWhenClosed = false
+            window.collectionBehavior = .moveToActiveSpace
             window.center()
             return window
         }()
@@ -24,7 +25,8 @@ final class SettingsWindow {
 }
 
 /// The same choices as in Apple's "Desktop & Dock", in the same order, and below them those that only this Dock has.
-private struct SettingsView: View {
+struct SettingsView: View {
+    var height = min(600, (NSScreen.main?.visibleFrame.height ?? 700) - 60)
     @AppStorage(Choices.tileKey) private var tile = 64.0
     @AppStorage(Choices.growsKey) private var grows = false
     @AppStorage(Choices.largestKey) private var largest = 100.0
@@ -38,6 +40,7 @@ private struct SettingsView: View {
     @AppStorage(Choices.previewsKey) private var previews = true
     @AppStorage(Choices.peekKey) private var peeks = true
     @AppStorage(Choices.previewHeightKey) private var previewHeight = 130.0
+    @AppStorage(Choices.menuIconKey) private var menuIcon = true
     @StateObject private var system = SystemState()
 
     var body: some View {
@@ -61,8 +64,7 @@ private struct SettingsView: View {
                 Toggle(text("Show indicators for open applications"), isOn: $dots)
                 Toggle(text("Show suggested and recent apps in Dock"), isOn: $recent)
             }
-            Section(text("Only in this Dock")) {
-                Toggle(text("On Every Screen"), isOn: $everyScreen)
+            Section(text("Window Previews")) {
                 Toggle(isOn: $previews) {
                     Text(text("Show windows when pointing at an app"))
                     Text(text("Needs both permissions below. Without Screen Recording you see icons instead of pictures."))
@@ -76,21 +78,36 @@ private struct SettingsView: View {
                     }
                     Toggle(text("Show the window in full size when pointing at its picture"), isOn: $peeks)
                 }
-                Toggle(isOn: Binding { system.hidesApple } set: { AppleDockKeeper.isWanted = $0; system.refresh() }) {
+            }
+            Section(text("Only in this Dock")) {
+                Toggle(text("On Every Screen"), isOn: $everyScreen)
+                Toggle(isOn: Binding { system.hidesApple } set: { AppleDockKeeper.isWanted = $0; system.refresh(); Choices.changed() }) {
                     Text(text("Hide Apple’s Dock"))
                     Text(text("It comes back by itself when this Dock is closed or crashes. If it ever stays away, press ⌥⌘D."))
                 }
                 Toggle(isOn: Binding { system.opensAtLogin } set: { system.setOpensAtLogin($0) }) { Text(text("Open at login")) }
-                Button(text("Set Up Like Apple’s Dock")) { Choices.copyApple() }
+                Toggle(isOn: $menuIcon) {
+                    Text(text("Show icon in the menu bar"))
+                    Text(text("Without it you get here by opening Cove Dock again, or with a right click on the dividing line in the Dock."))
+                }
             }
             Section(text("Permissions")) {
                 permission(text("Control of other apps"), text("For shrunk windows in the Dock, and for the windows in the menu of an app. In Privacy & Security, open “System & App Protection Override”, click the plus and choose Cove Dock."), system.seesWindows) { Windows.ask(); openList("Privacy") }
                 permission(text("Screen Recording"), text("For small pictures of shrunk windows. Without it you see the icon of the app."), system.seesPictures) { CGRequestScreenCaptureAccess(); openList("Privacy_ScreenCapture") }
             }
+            Section {
+                LabeledContent {
+                    Button(text("Set Up …"), action: setUp)
+                } label: {
+                    Text(text("Set Up Like Apple’s Dock"))
+                    Text(text("Takes over the size, position, apps and folders of Apple’s Dock."))
+                }
+                LabeledContent(text("Version")) { Text(verbatim: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–") }
+            }
         }
-        .formStyle(.grouped).frame(width: 520, height: 690)
+        .formStyle(.grouped).frame(width: 500, height: height)
         .onChange(of: [tile, largest]) { Choices.changed() }
-        .onChange(of: [grows, intoApp, hides, jumps, dots, recent, everyScreen]) { Choices.changed() }
+        .onChange(of: [grows, intoApp, hides, jumps, dots, recent, everyScreen, menuIcon]) { Choices.changed() }
         .onChange(of: side) { Choices.changed() }
         .onAppear { system.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in system.refresh() }
@@ -100,6 +117,12 @@ private struct SettingsView: View {
         LabeledContent(title) {
             Slider(value: value, in: Choices.sizes) { EmptyView() } minimumValueLabel: { Text(text("Small")).font(.caption) } maximumValueLabel: { Text(text("Large")).font(.caption) }.frame(width: 270)
         }
+    }
+
+    /// The order made here would be lost, so it is never replaced without a question.
+    private func setUp() {
+        let answer = DockActions.alert(text("Set up like Apple’s Dock?"), text("The apps, folders and settings of this Dock are replaced by those of Apple’s Dock."), [text("Cancel"), text("Set Up")])
+        if answer == .alertSecondButtonReturn { Choices.copyApple() }
     }
 
     /// macOS asks only once for each app. After that, only its own list helps.

@@ -109,3 +109,12 @@
 "This Desktop" = "Этот Рабочий стол";
 "Desktop on Display %@" = "Рабочий стол на дисплее %@";
 "None" = "Нет";
+"Window Previews" = "Просмотр окон";
+"Show icon in the menu bar" = "Показывать значок в строке меню";
+"Without it you get here by opening Cove Dock again, or with a right click on the dividing line in the Dock." = "Без него сюда можно попасть, открыв Cove Dock ещё раз или щёлкнув правой кнопкой разделительную линию в Dock.";
+"Set Up …" = "Настроить…";
+"Set Up" = "Настроить";
+"Takes over the size, position, apps and folders of Apple’s Dock." = "Берёт размер, положение, приложения и папки из Dock от Apple.";
+"Set up like Apple’s Dock?" = "Настроить как Dock от Apple?";
+"The apps, folders and settings of this Dock are replaced by those of Apple’s Dock." = "Приложения, папки и настройки этого Dock будут заменены теми, что в Dock от Apple.";
+"Version" = "Версия";

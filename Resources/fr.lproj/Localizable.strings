@@ -109,3 +109,12 @@
 "This Desktop" = "Ce bureau";
 "Desktop on Display %@" = "Bureau sur l’écran %@";
 "None" = "Aucun";
+"Window Previews" = "Aperçus des fenêtres";
+"Show icon in the menu bar" = "Afficher l’icône dans la barre des menus";
+"Without it you get here by opening Cove Dock again, or with a right click on the dividing line in the Dock." = "Sans elle, on arrive ici en rouvrant Cove Dock ou par un clic droit sur la ligne de séparation du Dock.";
+"Set Up …" = "Configurer…";
+"Set Up" = "Configurer";
+"Takes over the size, position, apps and folders of Apple’s Dock." = "Reprend la taille, la position, les apps et les dossiers du Dock d’Apple.";
+"Set up like Apple’s Dock?" = "Configurer comme le Dock d’Apple ?";
+"The apps, folders and settings of this Dock are replaced by those of Apple’s Dock." = "Les apps, les dossiers et les réglages de ce Dock sont remplacés par ceux du Dock d’Apple.";
+"Version" = "Version";

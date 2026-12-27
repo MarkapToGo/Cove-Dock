@@ -1,5 +1,6 @@
 import AppKit
 import DockCore
+import SwiftUI
 import Testing
 @testable import CoveDock
 
@@ -41,6 +42,27 @@ import Testing
         #expect(!panel.isKeyWindow && !dock.hasKeys)
         // The app in use has stayed the one in use all the time.
         #expect(NSWorkspace.shared.frontmostApplication == front)
+    }
+
+    /// DOCK_SETTINGS=<folder for pictures>. The whole list at once, dark and light.
+    @Test(.enabled(if: value("DOCK_SETTINGS") != nil)) func showTheSettings() async throws {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.accessory)
+        Choices.prepare()
+        for (name, look) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(height: 1290)))
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: look)
+            window.setFrameOrigin(NSPoint(x: 700, y: 60))
+            window.orderFrontRegardless()
+            try await Task.sleep(for: .seconds(1))
+            let picture = Process()
+            picture.executableURL = URL(filePath: "/usr/sbin/screencapture")
+            picture.arguments = ["-x", "-o", "-l\(window.windowNumber)", (Self.value("DOCK_SETTINGS") ?? "") + "/settings-\(name).png"]
+            try picture.run()
+            picture.waitUntilExit()
+            window.close()
+        }
     }
 
     /// DOCK_ASSIGN=<bundle identifier of a running throwaway app>. Its windows go to another desktop.

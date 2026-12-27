@@ -6,7 +6,7 @@ enum Choices {
     /// The names under which the choices are stored. The settings window uses them too.
     static let tileKey = "Tile", largestKey = "Largest", growsKey = "Grows", sideKey = "Side", hidesKey = "Hides", jumpsKey = "Jumps", dotsKey = "Dots"
     static let recentKey = "Recent", everyScreenKey = "EveryScreen", intoAppKey = "MinimizesIntoApp", previewsKey = "Previews"
-    static let peekKey = "Peeks", previewHeightKey = "PreviewHeight"
+    static let peekKey = "Peeks", previewHeightKey = "PreviewHeight", menuIconKey = "MenuIcon"
     static let sizes: ClosedRange<Double> = 16...128
 
     private static var store: UserDefaults { .standard }
@@ -14,7 +14,7 @@ enum Choices {
     static var apple: AppleDock { AppleDock(UserDefaults(suiteName: "com.apple.dock")?.dictionaryRepresentation() ?? [:]) }
 
     static func prepare() {
-        store.register(defaults: [jumpsKey: true, dotsKey: true, everyScreenKey: true, previewsKey: true, peekKey: true, previewHeightKey: 130.0, sideKey: DockSide.bottom.rawValue, tileKey: 64.0, largestKey: 100.0])
+        store.register(defaults: [jumpsKey: true, dotsKey: true, everyScreenKey: true, previewsKey: true, peekKey: true, menuIconKey: true, previewHeightKey: 130.0, sideKey: DockSide.bottom.rawValue, tileKey: 64.0, largestKey: 100.0])
         if store.data(forKey: "Kept") == nil { copyApple() }
     }
 

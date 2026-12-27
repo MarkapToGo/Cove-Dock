@@ -109,3 +109,12 @@
 "This Desktop" = "Dieser Schreibtisch";
 "Desktop on Display %@" = "Schreibtisch auf Display %@";
 "None" = "Ohne";
+"Window Previews" = "Fenstervorschau";
+"Show icon in the menu bar" = "Symbol in der Menüleiste anzeigen";
+"Without it you get here by opening Cove Dock again, or with a right click on the dividing line in the Dock." = "Ohne das Symbol kommst du hierher, indem du Cove Dock noch einmal öffnest oder mit der rechten Maustaste auf die Trennlinie im Dock klickst.";
+"Set Up …" = "Einrichten …";
+"Set Up" = "Einrichten";
+"Takes over the size, position, apps and folders of Apple’s Dock." = "Übernimmt Größe, Position, Apps und Ordner vom Dock von Apple.";
+"Set up like Apple’s Dock?" = "Wie das Dock von Apple einrichten?";
+"The apps, folders and settings of this Dock are replaced by those of Apple’s Dock." = "Die Apps, Ordner und Einstellungen dieses Docks werden durch die vom Dock von Apple ersetzt.";
+"Version" = "Version";

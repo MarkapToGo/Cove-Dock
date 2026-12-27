@@ -109,3 +109,12 @@
 "This Desktop" = "이 데스크탑";
 "Desktop on Display %@" = "디스플레이 %@의 데스크탑";
 "None" = "없음";
+"Window Previews" = "윈도우 미리보기";
+"Show icon in the menu bar" = "메뉴 막대에 아이콘 보기";
+"Without it you get here by opening Cove Dock again, or with a right click on the dividing line in the Dock." = "표시하지 않으면 Cove Dock을 다시 열거나 Dock의 구분선을 오른쪽 클릭하여 여기로 올 수 있습니다.";
+"Set Up …" = "설정…";
+"Set Up" = "설정";
+"Takes over the size, position, apps and folders of Apple’s Dock." = "Apple Dock의 크기, 위치, 앱 및 폴더를 가져옵니다.";
+"Set up like Apple’s Dock?" = "Apple Dock처럼 설정하겠습니까?";
+"The apps, folders and settings of this Dock are replaced by those of Apple’s Dock." = "이 Dock의 앱, 폴더 및 설정이 Apple Dock의 것으로 대치됩니다.";
+"Version" = "버전";
