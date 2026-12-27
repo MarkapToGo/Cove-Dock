@@ -242,7 +242,9 @@ enum OtherDesktops {
     /// Windows that are on no desktop at all are tabs behind others, or were never shown.
     static func has(_ window: UInt32) -> Bool {
         guard let connection, let spaces, front != nil, process != nil else { return false }
-        return (spaces(connection(), 7, [window] as CFArray)?.takeRetainedValue() as? [Int])?.isEmpty == false
+        let own = (spaces(connection(), 7, [window] as CFArray)?.takeRetainedValue() as? [NSNumber] ?? []).map(\.uint64Value)
+        // Not visible although its desktop is: then the app has only put it away, and it is no window for the user.
+        return !own.isEmpty && !Desktops.all.contains { $0.isShown && own.contains($0.id) }
     }
 
     /// Goes to the desktop of this window and puts it in front.

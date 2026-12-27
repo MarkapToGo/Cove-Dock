@@ -104,3 +104,8 @@
 "Close All Windows" = "关闭所有窗口";
 "Hide or Show" = "隐藏或显示";
 "Force Quit. Hold ⌥ to skip the question." = "强制退出。按住⌥可跳过确认。";
+"Assign To" = "分配给";
+"All Desktops" = "所有桌面";
+"This Desktop" = "这个桌面";
+"Desktop on Display %@" = "显示器“%@”上的桌面";
+"None" = "无";

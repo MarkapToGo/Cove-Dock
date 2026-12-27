@@ -104,3 +104,8 @@
 "Close All Windows" = "Закрыть все окна";
 "Hide or Show" = "Скрыть или показать";
 "Force Quit. Hold ⌥ to skip the question." = "Завершить принудительно. Удерживайте ⌥, чтобы пропустить вопрос.";
+"Assign To" = "Назначить";
+"All Desktops" = "Все Рабочие столы";
+"This Desktop" = "Этот Рабочий стол";
+"Desktop on Display %@" = "Рабочий стол на дисплее %@";
+"None" = "Нет";

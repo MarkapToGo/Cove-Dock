@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import DockCore
 import QuartzCore
 
@@ -9,14 +10,16 @@ import QuartzCore
 final class DockView: NSView {
     final class Tile {
         var entry: DockEntry
-        let icon = CALayer(), dot = CALayer(), badge = CALayer(), number = CATextLayer(), corner = CALayer()
+        let icon = CALayer(), dot = CALayer(), badge = CALayer(), number = CATextLayer(), corner = CALayer(), bar = CALayer(), done = CALayer()
+        /// How far a download into this folder is.
+        var progress: Double?
         var isStarting = false, isAsking = false, jump: CFTimeInterval?, lastTurn: Double?
         /// 0 to 1 while it appears or leaves, and how far it still is from its new place.
         var presence: CGFloat = 1, isLeaving = false, offset: CGFloat = 0
         /// The picture of a shrunk window.
         var picture: NSImage?
         init(_ entry: DockEntry) { self.entry = entry }
-        var layers: [CALayer] { [icon, dot, badge] }
+        var layers: [CALayer] { [icon, dot, badge, bar] }
     }
 
     private enum Grip {
@@ -75,7 +78,7 @@ final class DockView: NSView {
     var isHeld = false
     var pointer: NSPoint? { didSet { if pointer != oldValue { if let pointer { lastPointer = along(pointer) }; move() } } }
     private var isResizeCursor = false
-    var isBusy: Bool { menuTile != nil || grip != nil || dropTile != nil || guest != nil || isHeld }
+    var isBusy: Bool { hasKeys || menuTile != nil || grip != nil || dropTile != nil || guest != nil || isHeld }
 
     /// The Dock floats a little above the edge, as Apple's does.
     let margin: CGFloat = 5
@@ -129,7 +132,7 @@ final class DockView: NSView {
 
     // MARK: Contents
 
-    func refresh() { show(OpenApps.shared.entries) }
+    func refresh() { show(OpenApps.shared.entries); showProgress() }
 
     func show(_ entries: [DockEntry]) {
         // Nothing changes places under the hand of the user.
@@ -203,6 +206,12 @@ final class DockView: NSView {
         tile.number.contentsScale = 2
         tile.number.font = NSFont.systemFont(ofSize: 12, weight: .medium)
         tile.badge.addSublayer(tile.number)
+        tile.bar.backgroundColor = CGColor(gray: 0.1, alpha: 0.7)
+        tile.bar.borderColor = CGColor(gray: 1, alpha: 0.85)
+        tile.bar.borderWidth = 1
+        tile.bar.isHidden = true
+        tile.done.backgroundColor = CGColor(gray: 1, alpha: 1)
+        tile.bar.addSublayer(tile.done)
         tile.corner.contentsGravity = .resizeAspect
         tile.corner.isHidden = true
         tile.icon.addSublayer(tile.corner)
@@ -367,11 +376,26 @@ final class DockView: NSView {
             tile.dot.frame = rect(middle: middle, away: bottom + 4, length: dot, height: dot)
             tile.dot.cornerRadius = dot / 2
             if !tile.badge.isHidden { placeBadge(tile, on: frame) }
+            tile.bar.isHidden = tile.progress == nil
+            if let progress = tile.progress { placeBar(tile, on: frame, progress) }
         }
         CATransaction.commit()
         placeLabel(bottom)
         showCursor()
         return isJumping
+    }
+
+    private func placeBar(_ tile: Tile, on icon: NSRect, _ progress: Double) {
+        let height = max((icon.width * 0.11).rounded(), 5), width = (icon.width * 0.8).rounded()
+        tile.bar.frame = NSRect(x: (icon.midX - width / 2).rounded(), y: (icon.minY + icon.width * 0.1).rounded(), width: width, height: height)
+        tile.bar.cornerRadius = height / 2
+        tile.done.frame = NSRect(x: 2, y: 2, width: max((width - 4) * progress, height - 4), height: height - 4)
+        tile.done.cornerRadius = (height - 4) / 2
+    }
+
+    func showProgress() {
+        for tile in tiles { if case .folder(let path) = tile.entry { tile.progress = FolderProgress.shared.value(of: path) } }
+        if isShown { move() }
     }
 
     private func placeBadge(_ tile: Tile, on icon: NSRect) {
@@ -399,7 +423,7 @@ final class DockView: NSView {
         let under = grip == nil && dropTile == nil && guest == nil && menuTile == nil && out > 0.6 ? pointer.flatMap(tile(at:)) : nil
         if under?.entry != hovered {
             hovered = under?.entry
-            onHover(hovered, under.map { fullSize($0.icon.frame) } ?? .zero)
+            if !hasKeys { onHover(hovered, under.map { fullSize($0.icon.frame) } ?? .zero) }
         }
         if label.alphaValue != seen { label.alphaValue = seen }
         if case .move(let tile, true) = grip {
@@ -498,9 +522,76 @@ final class DockView: NSView {
         return places.firstIndex { here >= $0.start && here < $0.end }.flatMap { tiles.indices.contains($0) ? tiles[$0] : nil }
     }
 
+    // MARK: Keyboard
+
+    private(set) var hasKeys = false
+    /// The name above the icons, as long as one is shown.
+    var shownName: String? { label.isHidden ? nil : named?.name }
+    private var search = KeySearch(), selected: Tile?
+    var onKeysEnd: () -> Void = {}
+
+    override var acceptsFirstResponder: Bool { hasKeys }
+
+    func takeKeys() {
+        hasKeys = true
+        search = KeySearch()
+        select(tiles.first { !$0.isLeaving && !$0.entry.isSeparator })
+    }
+
+    func giveKeys() {
+        guard hasKeys else { return }
+        hasKeys = false
+        selected = nil
+        pointer = nil
+        onKeysEnd()
+    }
+
+    /// The selection is shown as if the pointer were there: the icon grows and has its name above it.
+    private func select(_ tile: Tile?) {
+        guard let tile, let index = tiles.firstIndex(where: { $0 === tile }) else { return }
+        selected = tile
+        // Icons move aside while they grow, so the place is looked for at which this one is in the middle.
+        let resting = layout.resting(slots, presence: presence)
+        guard let first = resting.first, let last = resting.last else { return }
+        let middle = stride(from: first.start, through: last.end, by: 2).min { one, other in
+            func away(_ point: CGFloat) -> CGFloat { abs((grows ? layout.places(slots, presence: presence, pointer: point, strength: 1) : resting)[index].middle - point) }
+            return away(one) < away(other)
+        } ?? resting[index].middle
+        let place = rect(middle: middle, away: margin + layout.thickness / 2, length: 0, height: 0)
+        pointer = place.origin
+    }
+
+    override func keyDown(with event: NSEvent) {
+        let all = tiles.filter { !$0.isLeaving && !$0.entry.isSeparator }
+        guard hasKeys, !all.isEmpty else { return super.keyDown(with: event) }
+        // An app can end while its icon is selected.
+        let index = all.firstIndex { $0 === selected } ?? 0, tile = all[index]
+        let isUpright = side != .bottom
+        func step(_ way: Int) { select(all[(index + way + all.count) % all.count]) }
+        switch Int(event.keyCode) {
+        case kVK_Escape: giveKeys()
+        case kVK_Return, kVK_ANSI_KeypadEnter, kVK_Space:
+            let icon = tile.icon.frame
+            giveKeys()
+            onClick(tile.entry, event.modifierFlags.intersection([.command, .option]), icon)
+        case kVK_LeftArrow where !isUpright, kVK_UpArrow where isUpright: step(-1)
+        case kVK_RightArrow where !isUpright, kVK_DownArrow where isUpright: step(1)
+        case kVK_Tab: step(event.modifierFlags.contains(.shift) ? -1 : 1)
+        case kVK_Home: select(all.first)
+        case kVK_End: select(all.last)
+        case kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow:
+            showMenu(tile)
+            giveKeys()
+        default:
+            guard let letters = event.characters, letters.first?.isLetter == true || letters.first?.isNumber == true else { return }
+            if let found = search.type(letters, at: event.timestamp, in: all.map { OpenApps.shared.name(of: $0.entry) }) { select(all[found]) }
+        }
+    }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func mouseDown(with event: NSEvent) {
+        giveKeys()
         let point = convert(event.locationInWindow, from: nil)
         guard let tile = tile(at: point) else { return }
         if event.modifierFlags.contains(.control) { return showMenu(tile) }

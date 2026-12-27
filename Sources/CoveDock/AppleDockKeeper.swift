@@ -42,6 +42,7 @@ enum AppleDockKeeper {
     }
 
     static func restore() {
+        DockKey.giveBack()
         guard let values = UserDefaults.standard.dictionary(forKey: before) else { return }
         for key in keys { set(key, key == "autohide-delay" && (values[key] as? NSNumber)?.doubleValue == away ? nil : values[key] as CFPropertyList?) }
         UserDefaults.standard.removeObject(forKey: before)

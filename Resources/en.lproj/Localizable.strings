@@ -104,3 +104,8 @@
 "Close All Windows" = "Close All Windows";
 "Hide or Show" = "Hide or Show";
 "Force Quit. Hold ⌥ to skip the question." = "Force Quit. Hold ⌥ to skip the question.";
+"Assign To" = "Assign To";
+"All Desktops" = "All Desktops";
+"This Desktop" = "This Desktop";
+"Desktop on Display %@" = "Desktop on Display %@";
+"None" = "None";

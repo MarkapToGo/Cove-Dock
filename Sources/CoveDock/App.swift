@@ -26,15 +26,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         center.addObserver(self, selector: #selector(apply), name: .choicesChanged, object: nil)
         center.addObserver(self, selector: #selector(refresh), name: .dockChanged, object: nil)
         center.addObserver(self, selector: #selector(refresh), name: .picturesChanged, object: nil)
+        center.addObserver(self, selector: #selector(showProgress), name: .progressChanged, object: nil)
         center.addObserver(self, selector: #selector(asked), name: .appAsks, object: nil)
         center.addObserver(self, selector: #selector(newDay), name: .NSCalendarDayChanged, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(started), name: NSWorkspace.didLaunchApplicationNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(changedSpace), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         endOthers()
         AppleDockKeeper.resume()
+        DockKey.onPress = { [weak self] in self?.takeKeys() }
         LoginItems.shared.refresh()
         OpenApps.shared.start()
         Signals.shared.start()
         build()
+        followSettings()
         // Shown for a moment, so that it is clear where it is.
         for dock in docks { dock.peek() }
         // The pointer has to be noticed everywhere, or a hidden Dock would never come out.
@@ -92,6 +96,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func apply() {
         if !isUpToDate { build() } else { for dock in docks { dock.apply() } }
+        followSettings()
+    }
+
+    private func followSettings() {
+        FolderProgress.shared.follow(Choices.folders)
+        if AppleDockKeeper.isHidden { DockKey.take() } else { DockKey.giveBack() }
+    }
+
+    /// The keyboard goes to the Dock on the screen with the pointer, and back when the key is pressed again.
+    private func takeKeys() {
+        if let dock = docks.first(where: \.hasKeys) { return dock.giveKeys() }
+        (docks.first { $0.isOnScreen(NSEvent.mouseLocation) } ?? docks.first)?.takeKeys()
+    }
+
+    @objc private func showProgress() { for dock in docks { dock.showProgress() } }
+
+    @objc private func started(_ note: Notification) {
+        if let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication { Desktops.started(app) }
     }
 
     private var screens: [NSScreen] {

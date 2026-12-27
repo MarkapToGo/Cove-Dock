@@ -104,3 +104,8 @@
 "Close All Windows" = "Alle Fenster schließen";
 "Hide or Show" = "Aus- oder einblenden";
 "Force Quit. Hold ⌥ to skip the question." = "Sofort beenden. Mit ⌥ ohne Nachfrage.";
+"Assign To" = "Zuweisen zu";
+"All Desktops" = "Alle Schreibtische";
+"This Desktop" = "Dieser Schreibtisch";
+"Desktop on Display %@" = "Schreibtisch auf Display %@";
+"None" = "Ohne";

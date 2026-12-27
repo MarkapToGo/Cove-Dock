@@ -6,7 +6,7 @@ final class DockController {
     private let screen: NSRect
     /// The menu bar. On the left and right Apple's Dock stands in the middle of what is below it.
     private let menuBar: CGFloat
-    private let panel: NSPanel
+    private let panel: DockPanel
     let view: DockView
     private var leaving: Task<Void, Never>?
     /// Whether the pointer was in or near this Dock the last time.
@@ -28,6 +28,8 @@ final class DockController {
         // Just above Apple's Dock, which slides out at the same edge as long as it is not hidden.
         panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
         panel.contentView = view
+        view.onKeysEnd = { [weak self] in self?.gaveKeys() }
+        panel.onLoss = { [weak self] in self?.giveKeys() }
         view.onHidden = { [weak self] in self?.panel.orderOut(nil) }
         view.onForceClick = DockActions.showWindows
         view.onClick = { [weak self] entry, keys, icon in if let self { DockActions.click(entry, keys, icon: panel.convertToScreen(icon), dock: self) } }
@@ -60,6 +62,32 @@ final class DockController {
     }
 
     func refresh() { view.refresh() }
+    func showProgress() { view.showProgress() }
+
+    // MARK: Keyboard
+
+    var hasKeys: Bool { view.hasKeys }
+    func isOnScreen(_ point: NSPoint) -> Bool { NSMouseInRect(point, screen, false) }
+
+    /// The panel takes the keys without coming to the front as an app, so the window in use stays the one in use.
+    func takeKeys() {
+        Previews.shared.dismiss(nil)
+        FolderPanel.shared.close()
+        show()
+        panel.takesKeys = true
+        view.takeKeys()
+        panel.makeKeyAndOrderFront(nil)
+        panel.makeFirstResponder(view)
+    }
+
+    func giveKeys() { view.giveKeys() }
+
+    private func gaveKeys() {
+        panel.takesKeys = false
+        // Only a window that goes away gives the keys back to the one before.
+        if panel.isKeyWindow { panel.orderOut(nil); panel.orderFrontRegardless() }
+        if Choices.isOn(Choices.hidesKey) { leave(after: .milliseconds(100)) }
+    }
 
     func close() {
         leaving?.cancel()
@@ -96,6 +124,7 @@ final class DockController {
     }
 
     func pointerMoved(to point: NSPoint, hides: Bool, grows: Bool) {
+        guard !view.hasKeys else { return }
         // Nearly always the pointer is somewhere else, and there is nothing to do.
         let isNear = panel.frame.insetBy(dx: -2, dy: -2).contains(point)
         guard isNear || wasNear || view.isBusy || view.isShown && hides else { return }
@@ -119,8 +148,12 @@ final class DockController {
     }
 }
 
-private final class DockPanel: NSPanel {
-    override var canBecomeKey: Bool { false }
+final class DockPanel: NSPanel {
+    /// Only while the user moves through the Dock with the keyboard.
+    var takesKeys = false
+    var onLoss: () -> Void = {}
+    override var canBecomeKey: Bool { takesKeys }
+    override func resignKey() { super.resignKey(); if takesKeys { onLoss() } }
     override var canBecomeMain: Bool { false }
     /// macOS would otherwise push the window up or to the side.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }

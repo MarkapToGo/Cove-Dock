@@ -37,6 +37,9 @@ Cove Dock takes the place of Apple's Dock while it runs, on every screen and wit
 - **Minimized windows:** As a small picture in the Dock
 - **Left, bottom or right:** Like Apple’s Dock
 - **Your settings:** Copied from Apple’s Dock
+- **Keyboard:** ⌃F3, then arrows or letters. Return opens, Esc ends.
+- **Downloads:** A bar on their folder shows how far they are
+- **Assign To:** Apps open on the desktop you choose
 - **A way back:** ⌥⌘D shows Apple’s Dock
 - **Ten languages:** The same as Cove
 
@@ -55,9 +58,9 @@ Its movements were filmed and its colors measured next to Apple's Dock, in light
 | No Finder icon | – | ✓ |
 | Processor while you move over it | 2.3 % | 1.9 % |
 | Processor at rest | 0.02 % | 0.08 % |
-| "Assign To" a desktop | ✓ | – |
-| Progress of downloads | ✓ | – |
-| Keyboard control with ⌃F3 | ✓ | – |
+| "Assign To" a desktop | ✓ | ✓ |
+| Progress of downloads on their folder | ✓ | ✓ |
+| Keyboard control with ⌃F3 | ✓ | ✓ |
 | Handoff from an iPhone | ✓ | – |
 
 An open preview needs about 1 % of the processor, and nothing once it is closed. All numbers come from one Mac with Apple silicon and macOS 27.
@@ -66,6 +69,10 @@ An open preview needs about 1 % of the processor, and nothing once it is closed.
 <summary>Smaller differences</summary>
 
 - Menu entries that apps make only for Apple's Dock are missing. Windows and "New Window" are there instead.
+- macOS gives the Handoff icon only to Apple's own Dock.
+- ⌃F3 opens Cove Dock while Apple's Dock is hidden. Otherwise it belongs to Apple's.
+- The bar shows downloads of apps that tell macOS about them.
+- "Assign To" works while Cove Dock runs. It moves an app a moment after it has started.
 - Icons that apps draw live stay still, except the date of Calendar.
 - If the Dock is always visible, zoomed windows go behind it: macOS keeps space only for its own Dock.
 

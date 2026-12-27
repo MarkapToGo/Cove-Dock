@@ -104,3 +104,8 @@
 "Close All Windows" = "すべてのウインドウを閉じる";
 "Hide or Show" = "非表示/表示";
 "Force Quit. Hold ⌥ to skip the question." = "強制終了。⌥を押したままにすると確認を省略します。";
+"Assign To" = "割り当て先";
+"All Desktops" = "すべてのデスクトップ";
+"This Desktop" = "このデスクトップ";
+"Desktop on Display %@" = "ディスプレイ%@のデスクトップ";
+"None" = "なし";

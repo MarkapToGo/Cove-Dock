@@ -158,7 +158,9 @@ import Testing
         let folder = titles(.folder("/Applications"))
         #expect(folder.contains(text("Date Added")) && folder.contains(text("Fan")) && folder.contains(text("Stack")) && folder.contains(text("Options")))
         let options = TileMenu.make(entries[0]).items[0].submenu?.items.map(\.title)
-        #expect(options == [text("Keep in Dock"), text("Open at Login"), text("Show in Cove")])
+        #expect(options?.prefix(3) == [text("Keep in Dock"), text("Open at Login"), text("Show in Cove")])
+        // With one desktop there is nothing to assign to.
+        #expect(options?.contains(text("Assign To")) == (Desktops.all.count > 1))
     }
 
     /// A preview is placed above the icon as large as it gets, not as large as it is when the pointer arrives.
@@ -181,6 +183,72 @@ import Testing
         defer { try? files.removeItem(atPath: link) }
         func picture(_ path: String) -> Data? { OpenApps.shared.icon(of: .app(DockApp(id: "a", path: path)))?.tiffRepresentation }
         #expect(picture(link) != nil && picture(link) == picture("/System/Applications/Notes.app"))
+    }
+
+    @Test func theKeyboardMovesThroughTheDock() throws {
+        let (view, window) = make()
+        var clicked: [DockEntry] = [], ended = 0
+        view.onClick = { entry, _, _ in clicked.append(entry) }
+        view.onKeysEnd = { ended += 1 }
+        func press(_ code: Int, _ letters: String = "", _ time: Double = 0) throws {
+            view.keyDown(with: try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: time, windowNumber: window.windowNumber, context: nil, characters: letters, charactersIgnoringModifiers: letters, isARepeat: false, keyCode: UInt16(code))))
+            run(view, 0.5)
+        }
+        let all = entries.filter { !$0.isSeparator }
+        // Right three times and left once, then Return.
+        view.takeKeys()
+        for code in [124, 124, 124, 123, 36] { try press(code) }
+        #expect(clicked == [all[2]] && ended == 1 && !view.hasKeys)
+        // From the first to the left comes the last.
+        view.takeKeys()
+        for code in [123, 36] { try press(code) }
+        #expect(clicked.last == all.last)
+        // Letters select by name, Escape ends without opening anything.
+        let goal = try #require(all.dropFirst().first { !OpenApps.shared.name(of: $0).isEmpty }), name = OpenApps.shared.name(of: goal)
+        let first = try #require(all.first { OpenApps.shared.name(of: $0).lowercased().hasPrefix(name.lowercased()) })
+        view.takeKeys()
+        for (index, letter) in name.enumerated() where letter.isLetter { try press(0, String(letter), 100 + Double(index) / 10) }
+        try press(36)
+        #expect(clicked.last == first)
+        view.takeKeys()
+        try press(53)
+        #expect(clicked.count == 3 && ended == 4)
+    }
+
+    /// The selected icon has its name next to it, and is the largest one.
+    @Test(arguments: [DockSide.bottom, .left, .right], [true, false]) func theSelectionCanBeSeen(side: DockSide, grows: Bool) throws {
+        let (view, window) = make(grows: grows, side: side)
+        view.grows = grows
+        view.takeKeys()
+        run(view, 0.5)
+        for entry in entries where !entry.isSeparator {
+            #expect(view.shownName == OpenApps.shared.name(of: entry))
+            if grows { #expect(view.places.indices.max { view.places[$0].size < view.places[$1].size } == entries.firstIndex(of: entry)) }
+            view.keyDown(with: try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false, keyCode: 48)))
+            run(view, 0.5)
+        }
+        view.giveKeys()
+        run(view, 0.5)
+        #expect(view.shownName == nil)
+    }
+
+    @Test func aDownloadFillsTheBarOfItsFolder() {
+        let path = "/CoveDockProgress", one = UUID(), other = UUID(), progress = FolderProgress.shared
+        progress.follow([path])
+        defer { progress.follow([]) }
+        #expect(progress.value(of: path) == nil)
+        progress.set(path, one, 0.5)
+        progress.set(path, other, 0.1)
+        #expect(abs((progress.value(of: path) ?? 0) - 0.3) < 0.001)
+        progress.set(path, one, nil)
+        progress.set(path, other, nil)
+        #expect(progress.value(of: path) == nil)
+    }
+
+    @Test func desktopsAreReadWithoutFullScreenApps() {
+        let screens: [[String: Any]] = [["Display Identifier": "A", "Current Space": ["id64": 1], "Spaces": [["id64": 1, "uuid": "", "type": 0], ["id64": 5, "uuid": "x", "type": 4], ["id64": 7, "uuid": "y", "type": 0]]]]
+        #expect(Desktops.read(screens) == [.init(id: 1, name: "", screen: "A", isShown: true), .init(id: 7, name: "y", screen: "A", isShown: false)])
+        #expect(Desktops.read([[:]]).isEmpty)
     }
 
     /// The first file covers most of the stack, the others show above it.

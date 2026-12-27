@@ -104,3 +104,8 @@
 "Close All Windows" = "모든 윈도우 닫기";
 "Hide or Show" = "가리기 또는 보기";
 "Force Quit. Hold ⌥ to skip the question." = "강제 종료. ⌥를 누르고 있으면 확인을 건너뜁니다.";
+"Assign To" = "데스크탑 지정";
+"All Desktops" = "모든 데스크탑";
+"This Desktop" = "이 데스크탑";
+"Desktop on Display %@" = "디스플레이 %@의 데스크탑";
+"None" = "없음";
