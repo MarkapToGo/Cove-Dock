@@ -23,6 +23,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       RUN: ${{ github.event.workflow_run.id }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
     steps:
       - name: Start again if no machine was free
         run: |
@@ -33,4 +34,7 @@ jobs:
               { echo "Job $job ended for another reason, so it stays as it is"; exit 0; }
           done
           sleep 300
+          # Starting an old build again would cancel the one of a newer change.
+          newest=$(gh run list --workflow Build --branch "$BRANCH" --event push --limit 1 --json databaseId --jq '.[0].databaseId')
+          [ "$newest" = "$RUN" ] || { echo "There is a newer build, so this one stays as it is"; exit 0; }
           gh run rerun "$RUN" --failed

@@ -281,6 +281,9 @@ import Testing
         #expect(changed == [.folder("/etc/hosts")] || changed == [.folder("/private/etc/hosts")])
         view.show(entries)
         run(view, 1)
+        // Near the edge of the Trash it is meant for the Trash, which stays where it is.
+        for part in [0.12, 0.5, 0.88] { #expect(hold("/etc/hosts", 7, part) != [] && view.tiles.count == entries.count) }
+        view.draggingExited(nil)
         // An app behind the line stays outside, in front of it there is room.
         let app = "/System/Applications/Chess.app"
         _ = hold(app, 6, 0.02)
@@ -416,7 +419,10 @@ import Testing
         progress.set(path, one, nil)
         progress.set(path, other, nil)
         #expect(progress.value(of: path) == nil)
-        // The end arrives before the last step, and something for a folder that is no longer in the Dock.
+        // The last step arrives after the end.
+        progress.set(path, one, 0.99)
+        #expect(progress.value(of: path) == nil)
+        // The end arrives before the first step, and something for a folder that is no longer in the Dock.
         let late = UUID()
         progress.set(path, late, nil)
         progress.set(path, late, 0.9)
@@ -431,6 +437,25 @@ import Testing
     }
 
     /// The first file covers most of the stack, the others show above it.
+    @Test func aStackIsUpToDateAfterItsFolderWasMadeAnew() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "CoveDockTest-\(UUID().uuidString)"), path = folder.path, files = FileManager.default, stacks = FolderStacks.shared, before = Choices.folders
+        defer { Choices.folders = before; try? files.removeItem(at: folder) }
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("a".utf8).write(to: folder.appending(path: "a.txt"))
+        Choices.folders = [path]
+        Choices.set(Choices.FolderLook.stack, for: path)
+        func wait(_ isStack: Bool) async throws -> Bool {
+            for _ in 0..<60 { if (stacks.stack(of: path).picture != nil) == isStack { return true }; try await Task.sleep(for: .milliseconds(100)) }
+            return false
+        }
+        #expect(try await wait(true))
+        try files.removeItem(at: folder)
+        #expect(try await wait(false))
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("b".utf8).write(to: folder.appending(path: "b.txt"))
+        #expect(try await wait(true))
+    }
+
     @Test func aStackShowsItsFirstFileInFront() throws {
         func plain(_ color: NSColor) -> NSImage { NSImage(size: NSSize(width: 64, height: 64), flipped: false) { color.setFill(); $0.fill(); return true } }
         let stack = FolderStacks.draw([plain(.red), plain(.green), plain(.blue)])

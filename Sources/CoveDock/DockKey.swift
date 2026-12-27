@@ -41,7 +41,10 @@ enum DockKey {
         if let key { UnregisterEventHotKey(key) }
         key = nil
         guard UserDefaults.standard.bool(forKey: took) else { return }
-        _ = turn?(number, true)
+        // Unless the user has turned it off in the meantime.
+        let all = CFPreferencesCopyAppValue("AppleSymbolicHotKeys" as CFString, "com.apple.symbolichotkeys" as CFString) as? [String: Any]
+        let isWanted = ((all?["\(number)"] as? [String: Any])?["enabled"] as? NSNumber)?.boolValue ?? true
+        if isWanted { _ = turn?(number, true) }
         UserDefaults.standard.removeObject(forKey: took)
         UserDefaults.standard.synchronize()
     }

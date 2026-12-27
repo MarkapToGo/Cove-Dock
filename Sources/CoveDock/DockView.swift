@@ -734,7 +734,8 @@ final class DockView: NSView {
         if let index = places.firstIndex(where: { here >= $0.start && here < $0.end }), tiles.indices.contains(index), tiles[index] !== guest {
             let tile = tiles[index], place = places[index]
             // On the icon itself, not between two of them.
-            let isOnIcon = entry == nil || abs(here - place.middle) < place.length * 0.28
+            // The Trash and folders take most of what comes near, so that they don't step aside for a file meant for them.
+            let isOnIcon = entry == nil || abs(here - place.middle) < place.length * (tile.entry.app == nil ? 0.42 : 0.28)
             if isOnIcon, let operation = operation(tile.entry, files, sender) {
                 dropTile = tile
                 if let guest { guest.isLeaving = true; self.guest = nil }

@@ -11,7 +11,11 @@ final class FolderStacks {
 
     /// Until the files are read, and for an empty folder, there is no stack and the folder itself is shown.
     func stack(of path: String) -> (version: Int, picture: NSImage?) {
-        if watchers[path] == nil, loading[path] == nil { watch(path); load(path) }
+        if watchers[path] == nil {
+            watch(path)
+            // Tried again each time, because a folder that is missing now can come back.
+            if watchers[path] != nil || loading[path] == nil { load(path) }
+        }
         return stacks[path] ?? (0, nil)
     }
 

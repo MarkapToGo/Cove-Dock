@@ -6,7 +6,7 @@ final class FolderProgress {
 
     private var subscribers: [String: Any] = [:]
     private var running: [String: [UUID: Double]] = [:]
-    /// Those whose end was told before their beginning, because both come from other threads.
+    /// Those that are over. A step of them can still arrive after the end, because both come from other threads.
     private var ended: Set<UUID> = []
 
     /// Follows exactly these folders. It costs nothing as long as nothing is loading.
@@ -42,7 +42,10 @@ final class FolderProgress {
         if let done {
             guard !ended.contains(id), subscribers[path] != nil else { return }
             running[path, default: [:]][id] = done
-        } else if running[path]?.removeValue(forKey: id) == nil { ended.insert(id) }
+        } else {
+            running[path]?[id] = nil
+            ended.insert(id)
+        }
         let now = value(of: path)
         // Hundreds of tiny steps would draw the Dock hundreds of times.
         if (before == nil) != (now == nil) || Int((before ?? 0) * 100) != Int((now ?? 0) * 100) { NotificationCenter.default.post(name: .progressChanged, object: nil) }

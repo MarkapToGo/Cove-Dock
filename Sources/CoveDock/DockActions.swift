@@ -5,7 +5,7 @@ import DockCore
 enum DockActions {
     static func click(_ entry: DockEntry, _ keys: NSEvent.ModifierFlags, icon: NSRect, dock: DockController) {
         Previews.shared.dismiss(entry)
-        if case .folder = entry, !keys.contains(.command) {} else { FolderPanel.shared.close() }
+        if case .folder(let path) = entry, !keys.contains(.command), OpenApps.isFolder(path) {} else { FolderPanel.shared.close() }
         // Command shows where something is, as in Apple's Dock.
         if keys.contains(.command), !keys.contains(.option) { return reveal(entry) }
         if case .folder(let path) = entry, OpenApps.isFolder(path) { return FolderPanel.shared.toggle(path, icon: icon, dock: dock) }

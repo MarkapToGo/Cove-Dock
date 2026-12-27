@@ -18,6 +18,8 @@ final class FolderPanel {
         close()
         guard !isSame else { return }
         (self.path, self.dock) = (path, dock)
+        // Also while the files are still being read.
+        dock.view.isHeld = true
         let mine = wish
         Task {
             let files = await Self.read(path, Choices.order(of: path))
