@@ -32,6 +32,10 @@ struct FileMoverTests {
         #expect(FileMover.moves(moved, to: from))
         // One from another disk among them: then all are copied, because that takes nothing away.
         #expect(FileMover.moves([moved, from], to: to) && !FileMover.moves([moved, URL(filePath: "/dev/null")], to: to) && !FileMover.moves([], to: to))
+        // The disk behind a link counts. "/dev" is always one of its own.
+        let link = root.appending(path: "link")
+        try files.createSymbolicLink(at: link, withDestinationURL: URL(filePath: "/dev"))
+        #expect(!FileMover.moves(moved, to: link) && FileMover.moves(URL(filePath: "/dev/null"), to: link))
     }
 
     /// Half a folder must not look like the whole one.

@@ -7,7 +7,8 @@ public enum FileMover {
     /// Inside one disk files move, to another disk they are copied, as everywhere on the Mac.
     public static func moves(_ file: URL, to folder: URL) -> Bool {
         func disk(_ url: URL) -> (any NSObjectProtocol)? { (try? url.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? any NSObjectProtocol }
-        guard let one = disk(file), let other = disk(folder) else { return false }
+        // A link such as Downloads can lead to another disk. That one counts.
+        guard let one = disk(file), let other = disk(folder.resolvingSymlinksInPath()) else { return false }
         return one.isEqual(other)
     }
 
