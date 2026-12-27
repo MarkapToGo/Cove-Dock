@@ -134,3 +134,6 @@
 "A click opens them, a right click ejects them. Hidden ones come back when you switch this off and on again." = "Щелчок открывает диск, правый щелчок позволяет извлечь его. Скрытые диски вернутся, если выключить и снова включить этот параметр.";
 "Click the app in front to minimize its windows" = "Щелчок по активному приложению сворачивает его окна";
 "Another click brings them back. Needs “Control of other apps” below." = "Ещё один щелчок вернёт их. Нужно разрешение «Управление другими приложениями» ниже.";
+"Cove Dock can’t see your windows yet" = "Cove Dock пока не видит ваши окна";
+"It needs your permission to show previews here." = "Чтобы показывать здесь миниатюры, нужно ваше разрешение.";
+"Turn Off Previews" = "Выключить миниатюры";

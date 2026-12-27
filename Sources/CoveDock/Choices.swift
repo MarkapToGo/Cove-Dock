@@ -74,7 +74,10 @@ enum Choices {
     static func isOn(_ key: String) -> Bool { store.bool(forKey: key) }
     static func toggle(_ key: String) { store.set(!isOn(key), forKey: key); changed() }
 
-    static var layout: DockLayout { DockLayout(tile: tile, largest: min(max(store.double(forKey: largestKey), sizes.lowerBound), sizes.upperBound)) }
+    static var layout: DockLayout { DockLayout(tile: tile, largest: min(max(store.double(forKey: largestKey), grownSizes(tile).lowerBound), sizes.upperBound)) }
+
+    /// How large icons can get under the pointer. Even the smallest choice is one that can be seen.
+    static func grownSizes(_ tile: Double) -> ClosedRange<Double> { min(max(tile, sizes.lowerBound) * 1.25, sizes.upperBound - 1)...sizes.upperBound }
 
     /// How a folder opens, and in which order. Each folder has its own.
     enum FolderView: String, CaseIterable { case automatic, fan, grid, list }

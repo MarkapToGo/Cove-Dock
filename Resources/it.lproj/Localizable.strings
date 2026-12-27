@@ -134,3 +134,6 @@
 "A click opens them, a right click ejects them. Hidden ones come back when you switch this off and on again." = "Un clic li apre, un clic destro li espelle. Quelli nascosti tornano se disattivi e riattivi questa opzione.";
 "Click the app in front to minimize its windows" = "Clic sull’app in primo piano per ridurre le sue finestre";
 "Another click brings them back. Needs “Control of other apps” below." = "Un altro clic le ripristina. Richiede “Controllo di altre app” più sotto.";
+"Cove Dock can’t see your windows yet" = "Cove Dock non può ancora vedere le tue finestre";
+"It needs your permission to show previews here." = "Serve il tuo permesso per mostrare qui le anteprime.";
+"Turn Off Previews" = "Disattiva anteprime";

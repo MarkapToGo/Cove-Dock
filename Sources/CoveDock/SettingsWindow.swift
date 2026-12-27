@@ -48,10 +48,12 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            // What is missing stands at the top.
+            if needsPermission { permissions }
             Section(text("Dock")) {
                 slider(text("Size"), $tile)
                 Toggle(text("Magnification"), isOn: $grows)
-                if grows { slider(text("Size under the pointer"), $largest) }
+                if grows { slider(text("Size under the pointer"), Binding { max(largest, Choices.grownSizes(tile).lowerBound) } set: { largest = $0 }, in: Choices.grownSizes(tile)) }
                 Picker(text("Position on Screen"), selection: $side) {
                     Text(text("Left")).tag(DockSide.left.rawValue)
                     Text(text("Bottom")).tag(DockSide.bottom.rawValue)
@@ -103,10 +105,7 @@ struct SettingsView: View {
                     Text(text("Without it you get here by opening Cove Dock again, or with a right click on the dividing line in the Dock."))
                 }
             }
-            Section(text("Permissions")) {
-                permission(text("Control of other apps"), text("For shrunk windows in the Dock, and for the windows in the menu of an app. In Privacy & Security, open “System & App Protection Override”, click the plus and choose Cove Dock."), system.seesWindows) { Windows.ask(); openList("Privacy") }
-                permission(text("Screen Recording"), text("For small pictures of shrunk windows. Without it you see the icon of the app."), system.seesPictures) { CGRequestScreenCaptureAccess(); openList("Privacy_ScreenCapture") }
-            }
+            if !needsPermission { permissions }
             Section {
                 LabeledContent {
                     Button(text("Set Up …"), action: setUp)
@@ -126,9 +125,18 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in system.refresh() }
     }
 
-    private func slider(_ title: String, _ value: Binding<Double>) -> some View {
+    private var needsPermission: Bool { previews && !(system.seesWindows && system.seesPictures) }
+
+    private var permissions: some View {
+        Section(text("Permissions")) {
+            permission(text("Control of other apps"), text("For shrunk windows in the Dock, and for the windows in the menu of an app. In Privacy & Security, open “System & App Protection Override”, click the plus and choose Cove Dock."), system.seesWindows) { Windows.ask(); openList("Privacy") }
+            permission(text("Screen Recording"), text("For small pictures of shrunk windows. Without it you see the icon of the app."), system.seesPictures) { CGRequestScreenCaptureAccess(); openList("Privacy_ScreenCapture") }
+        }
+    }
+
+    private func slider(_ title: String, _ value: Binding<Double>, in sizes: ClosedRange<Double> = Choices.sizes) -> some View {
         LabeledContent(title) {
-            Slider(value: value, in: Choices.sizes) { EmptyView() } minimumValueLabel: { Text(text("Small")).font(.caption) } maximumValueLabel: { Text(text("Large")).font(.caption) }.frame(width: 270)
+            Slider(value: value, in: sizes) { EmptyView() } minimumValueLabel: { Text(text("Small")).font(.caption) } maximumValueLabel: { Text(text("Large")).font(.caption) }.frame(width: 270)
         }
     }
 

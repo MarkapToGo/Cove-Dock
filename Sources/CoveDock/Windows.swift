@@ -174,11 +174,16 @@ final class Windows {
     }
 
     /// All windows of an app, those on other desktops as well, with a picture of each if the user allows that.
+    /// Neither permission is given, so no window was seen at all the last time.
+    private(set) var isBlind = false
+
     /// With `screen` only the windows there.
     func all(of app: NSRunningApplication, largest: CGFloat, on screen: CGRect? = nil) async -> [(Item, CGImage?)] {
         var items = list(of: app)
+        isBlind = !Self.isAllowed
         if screen != nil { for index in items.indices { items[index].frame = items[index].element.flatMap(Self.frame) } }
         guard Self.maySeePictures, let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false) else { return Self.only(items, on: screen).map { ($0, nil) } }
+        isBlind = false
         let known = Set(items.map(\.id)), own = content.windows.filter { $0.owningApplication?.processID == app.processIdentifier && $0.windowLayer == 0 && $0.frame.width >= 100 && $0.frame.height >= 60 }
         for index in items.indices { items[index].frame = own.first { Int($0.windowID) == items[index].id }?.frame ?? items[index].frame }
         for window in own where !known.contains(Int(window.windowID)) {

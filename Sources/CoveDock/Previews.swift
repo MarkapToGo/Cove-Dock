@@ -27,6 +27,7 @@ final class Previews {
             guard let running = OpenApps.shared.running(app) else { return close() }
             let height = Choices.previewHeight, found = await Windows.shared.all(of: running, largest: height * 4, on: ownScreen(icon))
             guard !Task.isCancelled, hovered == entry else { return }
+            if found.isEmpty, Windows.shared.isBlind { return tell(entry, icon, dock) }
             if found.isEmpty { close() } else { open(entry, app, running, found, icon, dock) }
         }
     }
@@ -100,6 +101,36 @@ final class Previews {
                     host.layoutSubtreeIfNeeded()
                     place(panel, host.fittingSize, icon, dock.view.side, area, moves: true)
                 }
+            }
+            if !Task.isCancelled { close() }
+        }
+    }
+
+    /// Without a permission there is nothing to show. That is said here, or it would look like a fault.
+    private func tell(_ entry: DockEntry, _ icon: NSRect, _ dock: DockController) {
+        watching?.cancel()
+        endPeek()
+        self.dock?.view.isHeld = false
+        let area = (NSScreen.screens.first { $0.frame.intersects(icon) } ?? NSScreen.screens[0]).visibleFrame.insetBy(dx: 8, dy: 8)
+        let host = NSHostingView(rootView: PreviewNote(
+            allow: { [weak self] in self?.dismiss(entry); SettingsWindow.shared.show() },
+            turnOff: { [weak self] in self?.dismiss(entry); UserDefaults.standard.set(false, forKey: Choices.previewsKey) }
+        ))
+        let isNew = panel == nil, panel = panel ?? make()
+        panel.contentView = host
+        (self.panel, self.dock, model, shown) = (panel, dock, nil, entry)
+        dock.view.isHeld = true
+        place(panel, host.fittingSize, icon, dock.view.side, area, moves: !isNew)
+        if isNew {
+            panel.alphaValue = 0
+            panel.orderFrontRegardless()
+            fadeIn(panel)
+        }
+        watching = Task {
+            var misses = 0
+            while !Task.isCancelled, misses < 2 {
+                try? await Task.sleep(for: .milliseconds(150))
+                misses = hovered == entry || panel.frame.insetBy(dx: -16, dy: -16).contains(NSEvent.mouseLocation) ? 0 : misses + 1
             }
             if !Task.isCancelled { close() }
         }
@@ -517,5 +548,23 @@ private struct PreviewItem: View {
         .padding(6)
         .background(Color.primary.opacity(isOver ? 0.18 : 0), in: .rect(cornerRadius: 11))
         .acts(model, window)
+    }
+}
+
+struct PreviewNote: View {
+    var allow: () -> Void, turnOff: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(text("Cove Dock can’t see your windows yet")).font(.system(size: 13, weight: .semibold))
+            Text(text("It needs your permission to show previews here.")).font(.system(size: 12)).foregroundStyle(.secondary)
+            HStack {
+                Button(text("Allow …"), action: allow).buttonStyle(.borderedProminent)
+                Button(text("Turn Off Previews"), action: turnOff)
+            }.padding(.top, 8)
+        }
+        .padding(16)
+        .glassEffect(.regular, in: .rect(cornerRadius: 20))
+        .fixedSize()
     }
 }

@@ -67,6 +67,27 @@ import Testing
         #expect(!names.contains(text("Options") + "/" + text("Keep in Dock")) && names.contains(text("Options") + "/" + text("Show in Cove")))
     }
 
+    @Test func onlyJavaWithoutAnIconGetsTheCup() throws {
+        let plain = NSWorkspace.shared.icon(for: .unixExecutable), own = NSWorkspace.shared.icon(for: .folder)
+        #expect(JavaIcon.isWanted(for: "/jdk/Contents/Home/bin/java", icon: plain))
+        #expect(!JavaIcon.isWanted(for: "/jdk/Contents/Home/bin/java", icon: own))
+        #expect(!JavaIcon.isWanted(for: "/usr/bin/true", icon: plain))
+        for isDark in [false, true] { #expect(JavaIcon.draw(isDark: isDark).tiffRepresentation != nil) }
+    }
+
+    /// The smallest choice under the pointer still makes a difference.
+    @Test func magnificationIsNeverInvisible() async throws {
+        try await withChoices {
+            for tile in [Choices.sizes.lowerBound, 48, 72.6, Choices.sizes.upperBound] {
+                UserDefaults.standard.set(tile, forKey: Choices.tileKey)
+                UserDefaults.standard.set(Choices.sizes.lowerBound, forKey: Choices.largestKey)
+                let grown = Choices.grownSizes(tile)
+                #expect(grown.lowerBound < grown.upperBound)
+                #expect(Choices.layout.largest >= min(tile * 1.25, Choices.sizes.upperBound - 1))
+            }
+        }
+    }
+
     @Test func theMenuOfAFolderChangesOnlyThisFolder() async throws {
         try await withChoices {
             Choices.folders = ["/usr", "/tmp"]

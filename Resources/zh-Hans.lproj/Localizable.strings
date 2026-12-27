@@ -134,3 +134,6 @@
 "A click opens them, a right click ejects them. Hidden ones come back when you switch this off and on again." = "点按即可打开，右键点按可推出。关闭并重新打开此选项后，已隐藏的驱动器会重新出现。";
 "Click the app in front to minimize its windows" = "点按最前面的 App 以最小化其窗口";
 "Another click brings them back. Needs “Control of other apps” below." = "再次点按即可恢复。需要下方的“控制其他App”。";
+"Cove Dock can’t see your windows yet" = "Cove Dock 还无法看到你的窗口";
+"It needs your permission to show previews here." = "需要你的许可才能在此显示预览。";
+"Turn Off Previews" = "关闭预览";

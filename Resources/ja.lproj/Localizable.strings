@@ -134,3 +134,6 @@
 "A click opens them, a right click ejects them. Hidden ones come back when you switch this off and on again." = "クリックで開き、右クリックで取り出せます。隠したドライブは、この設定を入れ直すと戻ります。";
 "Click the app in front to minimize its windows" = "最前面のアプリをクリックしてウインドウをしまう";
 "Another click brings them back. Needs “Control of other apps” below." = "もう一度クリックすると戻ります。下の“ほかのアプリの制御”が必要です。";
+"Cove Dock can’t see your windows yet" = "Cove Dockはまだウインドウを表示できません";
+"It needs your permission to show previews here." = "ここにプレビューを表示するには許可が必要です。";
+"Turn Off Previews" = "プレビューをオフにする";

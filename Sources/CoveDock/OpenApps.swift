@@ -35,7 +35,16 @@ final class OpenApps: NSObject {
     }
 
     /// macOS can give the number of a program that has ended to another one, which must not get its icon.
-    func forgetIcon(of process: pid_t) { drawn[DockApp(process: process, path: "").id] = nil }
+    func forgetIcon(of process: pid_t) {
+        drawn[DockApp(process: process, path: "").id] = nil
+        GameIcons.shared.forget(process)
+    }
+
+    /// Its icon was found later.
+    func drawAgain(_ process: pid_t) {
+        drawn[DockApp(process: process, path: "").id] = nil
+        NotificationCenter.default.post(name: .dockChanged, object: nil)
+    }
 
     @objc private func ended(_ note: Notification) {
         guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
@@ -206,7 +215,11 @@ final class OpenApps: NSObject {
         switch entry {
         case .app(let app):
             // A program without a package can have set an icon itself.
-            if app.process != nil, !app.path.hasSuffix(".app"), let icon = running(app)?.icon { return icon }
+            if app.process != nil, !app.path.hasSuffix(".app"), let icon = running(app)?.icon {
+                guard JavaIcon.isWanted(for: app.path, icon: icon) else { return icon }
+                if let process = app.process, let own = GameIcons.shared.icon(of: process) { return own }
+                return Self.iconsAreColored ? JavaIcon.draw(isDark: Self.iconsAreDark) : icon
+            }
             if app.id == ClockIcon.id, let isDark = ClockIcon.isDark, let face = ClockIcon.face(on: icon(app.path), isDark: isDark) { return face }
             return app.id == CalendarIcon.id ? CalendarIcon.draw(on: icon(app.path)) : icon(app.path)
         case .folder(let path): return (Choices.look(of: path) == .stack ? FolderStacks.shared.stack(of: path).picture : nil) ?? icon(path)
