@@ -26,6 +26,8 @@ public struct DockWindow: Equatable, Hashable, Sendable {
 /// One thing in the Dock, from left to right.
 public enum DockEntry: Equatable, Hashable, Sendable {
     case app(DockApp), folder(String), window(DockWindow), trash
+    /// A connected drive, by its path.
+    case drive(String)
     /// Counted, so that two separators are two different things.
     case separator(Int)
 
@@ -37,9 +39,9 @@ public enum DockEntry: Equatable, Hashable, Sendable {
     /// Finder runs all the time but has no place here. Neither has this Dock itself.
     public static let left = ["com.apple.finder", "app.cove.Dock"]
 
-    /// Apple's order: apps the user keeps, other open ones, folders, windows and the Trash.
+    /// Apple's order: apps the user keeps, other open ones, folders, windows and the Trash. Drives come after the folders.
     /// Only with recent apps switched on do the others get a part of their own.
-    public static func arrange(kept: [DockApp], open: [DockApp], recent: [DockApp] = [], showsRecent: Bool = false, folders: [String], windows: [DockWindow] = []) -> [DockEntry] {
+    public static func arrange(kept: [DockApp], open: [DockApp], recent: [DockApp] = [], showsRecent: Bool = false, folders: [String], drives: [String] = [], windows: [DockWindow] = []) -> [DockEntry] {
         var seen = Set(left)
         var entries = kept.filter { seen.insert($0.id).inserted }.map(DockEntry.app)
         let others = open.filter { seen.insert($0.id).inserted }
@@ -49,7 +51,7 @@ public enum DockEntry: Equatable, Hashable, Sendable {
         if !entries.isEmpty { entries.append(.separator(1)) }
         // Each folder once: two equal entries could not be told apart.
         var known: Set<String> = []
-        return entries + folders.filter { known.insert($0).inserted }.map(DockEntry.folder) + windows.map(DockEntry.window) + [.trash]
+        return entries + folders.filter { known.insert($0).inserted }.map(DockEntry.folder) + drives.map(DockEntry.drive) + windows.map(DockEntry.window) + [.trash]
     }
 
     /// Where something may go: apps to the apps, folders to the folders. `index` counts the entries without the moved one.

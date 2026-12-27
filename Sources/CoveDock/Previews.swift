@@ -25,7 +25,7 @@ final class Previews {
             try? await Task.sleep(for: .milliseconds(panel == nil ? 350 : 60))
             guard !Task.isCancelled, shown != entry else { return }
             guard let running = OpenApps.shared.running(app) else { return close() }
-            let height = Choices.previewHeight, found = await Windows.shared.all(of: running, largest: height * 4)
+            let height = Choices.previewHeight, found = await Windows.shared.all(of: running, largest: height * 4, on: ownScreen(icon))
             guard !Task.isCancelled, hovered == entry else { return }
             if found.isEmpty { close() } else { open(entry, app, running, found, icon, dock) }
         }
@@ -89,7 +89,7 @@ final class Previews {
                 if !isBusy { host.look(at: NSEvent.mouseLocation) }
                 rounds += 1
                 guard rounds % 6 == 0 else { continue }
-                let now = await Windows.shared.all(of: running, largest: model.isList ? 0 : model.height * 4)
+                let now = await Windows.shared.all(of: running, largest: model.isList ? 0 : model.height * 4, on: ownScreen(icon))
                 if Task.isCancelled { return }
                 if now.isEmpty { break }
                 model.set(now)
@@ -175,6 +175,12 @@ final class Previews {
         add("Close", .close)
         if model.windows.count > 1 { add("Close Others", .closeOthers) }
         return menu
+    }
+
+    /// The screen of this Dock, if it shall show only the windows there. A Dock that is the only one has to show all.
+    private func ownScreen(_ icon: NSRect) -> CGRect? {
+        guard Choices.isOn(Choices.ownScreenKey), Choices.isOn(Choices.everyScreenKey), NSScreen.screens.count > 1 else { return nil }
+        return NSScreen.screens.first { $0.frame.intersects(icon) }.map { cocoa($0.frame) }
     }
 
     /// macOS counts places of windows from the top of the first screen, AppKit from its bottom.

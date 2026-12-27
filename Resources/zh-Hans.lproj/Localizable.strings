@@ -122,3 +122,15 @@
 "Hide Apple’s Dock?" = "隐藏Apple的程序坞？";
 "Otherwise both Docks appear at the same edge of the screen. Apple’s Dock comes back when you quit Cove Dock, and you can change this in the settings at any time." = "否则两个程序坞会出现在屏幕的同一边缘。退出Cove Dock后，Apple的程序坞会恢复，你也可以随时在设置中更改。";
 "Not Now" = "暂不";
+"Eject" = "推出";
+"Hide This Drive" = "隐藏此驱动器";
+"Eject everything on this disk?" = "要推出此磁盘上的所有内容吗？";
+"These are on the same disk as “%@”: %@" = "与“%@”位于同一磁盘：%@";
+"Eject All" = "全部推出";
+"Only “%@”" = "仅“%@”";
+"“%@” is still in use. Close its files and try again." = "“%@”仍在使用中。请关闭其中的文件，然后重试。";
+"Show only windows on the screen of the Dock" = "仅显示程序坞所在屏幕上的窗口";
+"Show connected drives" = "显示已连接的驱动器";
+"A click opens them, a right click ejects them. Hidden ones come back when you switch this off and on again." = "点按即可打开，右键点按可推出。关闭并重新打开此选项后，已隐藏的驱动器会重新出现。";
+"Click the app in front to minimize its windows" = "点按最前面的 App 以最小化其窗口";
+"Another click brings them back. Needs “Control of other apps” below." = "再次点按即可恢复。需要下方的“控制其他App”。";

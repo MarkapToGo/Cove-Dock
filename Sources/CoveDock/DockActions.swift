@@ -9,6 +9,8 @@ enum DockActions {
         // Command shows where something is, as in Apple's Dock.
         if keys.contains(.command), !keys.contains(.option) { return reveal(entry) }
         if case .folder(let path) = entry, OpenApps.isFolder(path) { return FolderPanel.shared.toggle(path, icon: icon, dock: dock) }
+        if case .app(let app) = entry, Choices.isOn(Choices.clickAgainKey), keys.isDisjoint(with: [.command, .option, .control, .shift]),
+           let running = OpenApps.shared.running(app), Windows.shared.clickedAgain(running) { return }
         let front = NSWorkspace.shared.frontmostApplication
         OpenApps.shared.click(entry)
         guard case .app(let app) = entry, keys.contains(.option) else { return }
@@ -31,7 +33,7 @@ enum DockActions {
         case .app(let app): OpenApps.shared.show(URL(filePath: app.path).deletingLastPathComponent())
         case .folder(let path): OpenApps.shared.show(URL(filePath: path).deletingLastPathComponent())
         case .window(let window): OpenApps.shared.show(URL(filePath: window.app.path).deletingLastPathComponent())
-        case .trash, .separator: OpenApps.shared.click(entry)
+        case .drive, .trash, .separator: OpenApps.shared.click(entry)
         }
     }
 
@@ -42,7 +44,7 @@ enum DockActions {
             if isRemoved { Choices.recent.removeAll { $0.id == app.id } }
         case .folder(let path):
             Choices.folders = isRemoved ? Choices.folders.filter { $0 != path } : entries.compactMap { if case .folder(let path) = $0 { path } else { nil } }
-        case .window, .trash, .separator: break
+        case .drive, .window, .trash, .separator: break
         }
         NotificationCenter.default.post(name: .dockChanged, object: nil)
     }
@@ -50,7 +52,7 @@ enum DockActions {
     /// Files are held over something: folders open, and an app shows its windows, so that the files can be let go there.
     static func sprang(_ entry: DockEntry) {
         switch entry {
-        case .folder, .trash: OpenApps.shared.click(entry)
+        case .folder, .drive, .trash: OpenApps.shared.click(entry)
         case .app(let app):
             if let running = OpenApps.shared.running(app) { showWindows(of: running) }
         case .window, .separator: break
@@ -69,7 +71,7 @@ enum DockActions {
     static func dropped(_ files: [URL], _ entry: DockEntry, _ operation: NSDragOperation) {
         switch entry {
         case .app(let app): OpenApps.shared.open(files, with: app)
-        case .folder(let path): put(files, into: URL(filePath: path, directoryHint: .isDirectory), copy: operation == .copy)
+        case .folder(let path), .drive(let path): put(files, into: URL(filePath: path, directoryHint: .isDirectory), copy: operation == .copy)
         case .trash: trash(files)
         case .window, .separator: break
         }

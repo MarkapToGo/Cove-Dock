@@ -87,6 +87,7 @@ final class Windows {
 
     func forget(_ process: pid_t) {
         attempts[process] = nil
+        putAway[process] = nil
         if let observer = observers.removeValue(forKey: process) { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes) }
         update()
     }
@@ -114,6 +115,28 @@ final class Windows {
         guard let element = item.element else { return }
         AXUIElementSetAttributeValue(element, "AXMinimized" as CFString, item.isShrunk ? kCFBooleanFalse : kCFBooleanTrue)
         update()
+    }
+
+    /// A click on the app in front puts its windows away, the next one brings the same ones back. False if there is nothing to do,
+    /// then it is a click like any other. Windows in full screen stay, macOS cannot shrink them.
+    func clickedAgain(_ app: NSRunningApplication) -> Bool {
+        guard Self.isAllowed else { return false }
+        let process = app.processIdentifier, isFront = NSWorkspace.shared.frontmostApplication?.processIdentifier == process
+        guard isFront || putAway[process] != nil else { return false }
+        let items = list(of: app).filter { $0.element.map { Self.value($0, "AXFullScreen") as? Bool == true } != true }
+        let (goes, comes) = Self.answer(items.map { ($0.id, $0.isShrunk) }, isFront: isFront, before: putAway[process] ?? [])
+        putAway[process] = goes.isEmpty ? nil : goes
+        // The one that was in front comes last, so it is in front again.
+        for item in goes.isEmpty ? items.reversed() : items where goes.contains(item.id) || comes.contains(item.id) { shrink(item) }
+        if !comes.isEmpty { app.activate(options: []) }
+        return !goes.isEmpty || !comes.isEmpty
+    }
+    private var putAway: [pid_t: [Int]] = [:]
+
+    static func answer(_ windows: [(id: Int, isShrunk: Bool)], isFront: Bool, before: [Int]) -> (goes: [Int], comes: [Int]) {
+        let open = windows.filter { !$0.isShrunk }.map(\.id)
+        if !open.isEmpty { return (isFront ? open : [], []) }
+        return ([], windows.map(\.id).filter(before.contains))
     }
 
     func fillScreen(_ item: Item, of app: DockApp) {
@@ -151,20 +174,46 @@ final class Windows {
     }
 
     /// All windows of an app, those on other desktops as well, with a picture of each if the user allows that.
-    func all(of app: NSRunningApplication, largest: CGFloat) async -> [(Item, CGImage?)] {
+    /// With `screen` only the windows there.
+    func all(of app: NSRunningApplication, largest: CGFloat, on screen: CGRect? = nil) async -> [(Item, CGImage?)] {
         var items = list(of: app)
-        guard Self.maySeePictures, let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false) else { return items.map { ($0, nil) } }
+        if screen != nil { for index in items.indices { items[index].frame = items[index].element.flatMap(Self.frame) } }
+        guard Self.maySeePictures, let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false) else { return Self.only(items, on: screen).map { ($0, nil) } }
         let known = Set(items.map(\.id)), own = content.windows.filter { $0.owningApplication?.processID == app.processIdentifier && $0.windowLayer == 0 && $0.frame.width >= 100 && $0.frame.height >= 60 }
-        for index in items.indices { items[index].frame = own.first { Int($0.windowID) == items[index].id }?.frame }
+        for index in items.indices { items[index].frame = own.first { Int($0.windowID) == items[index].id }?.frame ?? items[index].frame }
         for window in own where !known.contains(Int(window.windowID)) {
             guard let title = window.title, !title.isEmpty, window.isOnScreen ? !Self.isAllowed : OtherDesktops.has(window.windowID) else { continue }
             items.append(Item(id: Int(window.windowID), title: title, isShrunk: false, isFront: false, element: nil, process: app.processIdentifier, frame: window.frame, isElsewhere: !window.isOnScreen))
         }
+        items = Self.only(items, on: screen)
         // At the same time, because each one takes a moment.
         let tasks = items.map { item in Task { await Self.image(of: item.id, in: content, largest: largest) } }
         var found: [(Item, CGImage?)] = []
         for (item, task) in zip(items, tasks) { found.append((item, await task.value)) }
         return found
+    }
+
+    private static func frame(_ window: AXUIElement) -> CGRect? {
+        var origin = CGPoint.zero, size = CGSize.zero
+        guard let place = value(window, "AXPosition"), let extent = value(window, "AXSize"),
+              AXValueGetValue(place as! AXValue, .cgPoint, &origin), AXValueGetValue(extent as! AXValue, .cgSize, &size) else { return nil }
+        return CGRect(origin: origin, size: size)
+    }
+
+    private static func only(_ items: [Item], on screen: CGRect?) -> [Item] {
+        guard let screen else { return items }
+        let height = NSScreen.screens.first?.frame.maxY ?? 0
+        let all = NSScreen.screens.map { CGRect(x: $0.frame.minX, y: height - $0.frame.maxY, width: $0.frame.width, height: $0.frame.height) }
+        // Shrunk windows are on no screen, so every Dock shows them.
+        return items.filter { $0.isShrunk || stands($0.frame, on: screen, of: all) }
+    }
+
+    /// A window belongs to the screen that shows most of it. One that no screen shows must not get lost, so it is everywhere.
+    static func stands(_ window: CGRect?, on screen: CGRect, of all: [CGRect]) -> Bool {
+        guard let window else { return true }
+        func part(_ screen: CGRect) -> CGFloat { let part = screen.intersection(window); return part.isNull ? 0 : part.width * part.height }
+        guard let most = all.max(by: { part($0) < part($1) }), part(most) > 0 else { return true }
+        return most == screen
     }
 
     func picture(of item: Item, largest: CGFloat) async -> CGImage? {

@@ -10,7 +10,7 @@ draw() { # <page> <width> <height> <scale> <picture>
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --user-data-dir="$work/chrome" --allow-file-access-from-files --hide-scrollbars \
         --force-device-scale-factor="$4" --default-background-color=00000000 --window-size="$2,$3" --screenshot="$5" "file://$PWD/scripts/pictures/$1" 2>/dev/null
 }
-draw features.html 1300 1981 2 "$PWD/docs/pictures/features.png"
+draw features.html 1300 2073 2 "$PWD/docs/pictures/features.png"
 draw bay.html 1300 600 2 "$work/bay.png"
 draw "bay.html#photos" 960 600 1 "$work/photos.png"
 draw "bay.html#letters" 960 600 1 "$work/letters.png"

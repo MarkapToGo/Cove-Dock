@@ -79,7 +79,7 @@ final class OpenApps: NSObject {
         }
         return DockEntry.arrange(
             kept: Choices.kept.map(found), open: open, recent: Choices.isOn(Choices.recentKey) ? Choices.recent.filter { $0.path.hasSuffix(".app") && isThere($0) } : [], showsRecent: Choices.isOn(Choices.recentKey),
-            folders: Choices.folders, windows: Choices.isOn(Choices.intoAppKey) ? [] : Windows.shared.shrunk
+            folders: Choices.folders, drives: Drives.shared.paths, windows: Choices.isOn(Choices.intoAppKey) ? [] : Windows.shared.shrunk
         )
     }
 
@@ -113,6 +113,7 @@ final class OpenApps: NSObject {
         case .folder(let path):
             guard FileManager.default.fileExists(atPath: path) else { return NSSound.beep() }
             open(URL(filePath: path))
+        case .drive(let path): show(URL(filePath: path, directoryHint: .isDirectory))
         case .window(let window): Windows.shared.open(window)
         case .trash: show(URL.homeDirectory.appending(path: ".Trash", directoryHint: .isDirectory))
         case .separator: break
@@ -150,7 +151,7 @@ final class OpenApps: NSObject {
     func name(of entry: DockEntry) -> String {
         switch entry {
         case .app(let app): running(app)?.localizedName ?? displayName(app.path)
-        case .folder(let path): displayName(path)
+        case .folder(let path), .drive(let path): displayName(path)
         case .window(let window): window.title.isEmpty ? displayName(window.app.path) : window.title
         case .trash: text("Trash")
         case .separator: ""
@@ -188,6 +189,8 @@ final class OpenApps: NSObject {
         case .folder(let path):
             let look = Choices.look(of: path) == .stack ? "stack \(FolderStacks.shared.stack(of: path).version)" : ""
             return (path, FileManager.default.fileExists(atPath: path) ? look : "missing")
+        // Another drive can have the same name later.
+        case .drive(let path): return (path, Drives.shared.all.first { $0.path == path }?.id ?? "missing")
         case .window(let window): return ("small " + window.app.path, changed(window.app.path))
         case .trash: return ("trash", "\(TrashWatch.isFull)")
         case .separator: return nil
@@ -207,6 +210,7 @@ final class OpenApps: NSObject {
             if app.id == ClockIcon.id, let isDark = ClockIcon.isDark, let face = ClockIcon.face(on: icon(app.path), isDark: isDark) { return face }
             return app.id == CalendarIcon.id ? CalendarIcon.draw(on: icon(app.path)) : icon(app.path)
         case .folder(let path): return (Choices.look(of: path) == .stack ? FolderStacks.shared.stack(of: path).picture : nil) ?? icon(path)
+        case .drive(let path): return icon(path)
         case .window(let window): return icon(window.app.path)
         case .trash:
             // Its look follows the look of the icons, not that of the windows, as in Apple's Dock.

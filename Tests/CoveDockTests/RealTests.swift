@@ -78,7 +78,7 @@ import Testing
         NSApp.setActivationPolicy(.accessory)
         Choices.prepare()
         for (name, look) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(height: 1290)))
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(height: 1380)))
             window.isReleasedWhenClosed = false
             window.appearance = NSAppearance(named: look)
             window.setFrameOrigin(NSPoint(x: 700, y: 60))

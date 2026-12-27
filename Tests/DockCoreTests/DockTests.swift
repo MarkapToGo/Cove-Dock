@@ -115,6 +115,12 @@ struct EntryTests {
 
     @Test func aFolderStandsInTheDockOnlyOnce() {
         #expect(DockEntry.arrange(kept: [], open: [], folders: ["/a", "/b", "/a"]) == [.folder("/a"), .folder("/b"), .trash])
+        // Drives come after the folders, and nothing can be put between or behind them.
+        let entries = DockEntry.arrange(kept: [app("a")], open: [], folders: ["/a", "/b"], drives: ["/Volumes/Stick"])
+        #expect(entries == [.app(app("a")), .separator(1), .folder("/a"), .folder("/b"), .drive("/Volumes/Stick"), .trash])
+        #expect(!DockEntry.drive("/Volumes/Stick").isMovable && DockEntry.drive("/a") != .folder("/a"))
+        #expect(DockEntry.allowed(9, for: .folder("/c"), in: entries) == 4)
+        #expect(DockEntry.allowed(9, for: .app(app("c")), in: entries) == 1)
     }
 
     @Test func aLongDockGetsSmaller() {

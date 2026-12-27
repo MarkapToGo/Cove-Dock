@@ -41,6 +41,9 @@ struct SettingsView: View {
     @AppStorage(Choices.peekKey) private var peeks = true
     @AppStorage(Choices.previewHeightKey) private var previewHeight = 130.0
     @AppStorage(Choices.menuIconKey) private var menuIcon = true
+    @AppStorage(Choices.drivesKey) private var drives = true
+    @AppStorage(Choices.clickAgainKey) private var clickAgain = false
+    @AppStorage(Choices.ownScreenKey) private var ownScreen = false
     @StateObject private var system = SystemState()
 
     var body: some View {
@@ -77,10 +80,19 @@ struct SettingsView: View {
                         Text(text("Large")).tag(180.0)
                     }
                     Toggle(text("Show the window in full size when pointing at its picture"), isOn: $peeks)
+                    if everyScreen { Toggle(text("Show only windows on the screen of the Dock"), isOn: $ownScreen) }
                 }
             }
             Section(text("Only in this Dock")) {
                 Toggle(text("On Every Screen"), isOn: $everyScreen)
+                Toggle(isOn: $drives) {
+                    Text(text("Show connected drives"))
+                    Text(text("A click opens them, a right click ejects them. Hidden ones come back when you switch this off and on again."))
+                }
+                Toggle(isOn: $clickAgain) {
+                    Text(text("Click the app in front to minimize its windows"))
+                    Text(text("Another click brings them back. Needs “Control of other apps” below."))
+                }
                 Toggle(isOn: Binding { system.hidesApple } set: { AppleDockKeeper.isWanted = $0; system.refresh(); Choices.changed() }) {
                     Text(text("Hide Apple’s Dock"))
                     Text(text("It comes back by itself when this Dock is closed or crashes. If it ever stays away, press ⌥⌘D."))
@@ -109,6 +121,7 @@ struct SettingsView: View {
         .onChange(of: [tile, largest]) { Choices.changed() }
         .onChange(of: [grows, intoApp, hides, jumps, dots, recent, everyScreen, menuIcon]) { Choices.changed() }
         .onChange(of: side) { Choices.changed() }
+        .onChange(of: drives) { if !drives { Choices.hiddenDrives = [] }; Choices.changed() }
         .onAppear { system.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in system.refresh() }
     }

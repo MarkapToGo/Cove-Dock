@@ -122,3 +122,15 @@
 "Hide Apple’s Dock?" = "Hide Apple’s Dock?";
 "Otherwise both Docks appear at the same edge of the screen. Apple’s Dock comes back when you quit Cove Dock, and you can change this in the settings at any time." = "Otherwise both Docks appear at the same edge of the screen. Apple’s Dock comes back when you quit Cove Dock, and you can change this in the settings at any time.";
 "Not Now" = "Not Now";
+"Eject" = "Eject";
+"Hide This Drive" = "Hide This Drive";
+"Eject everything on this disk?" = "Eject everything on this disk?";
+"These are on the same disk as “%@”: %@" = "These are on the same disk as “%@”: %@";
+"Eject All" = "Eject All";
+"Only “%@”" = "Only “%@”";
+"“%@” is still in use. Close its files and try again." = "“%@” is still in use. Close its files and try again.";
+"Show only windows on the screen of the Dock" = "Show only windows on the screen of the Dock";
+"Show connected drives" = "Show connected drives";
+"A click opens them, a right click ejects them. Hidden ones come back when you switch this off and on again." = "A click opens them, a right click ejects them. Hidden ones come back when you switch this off and on again.";
+"Click the app in front to minimize its windows" = "Click the app in front to minimize its windows";
+"Another click brings them back. Needs “Control of other apps” below." = "Another click brings them back. Needs “Control of other apps” below.";

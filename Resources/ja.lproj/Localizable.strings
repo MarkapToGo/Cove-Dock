@@ -122,3 +122,15 @@
 "Hide Apple’s Dock?" = "AppleのDockを非表示にしますか？";
 "Otherwise both Docks appear at the same edge of the screen. Apple’s Dock comes back when you quit Cove Dock, and you can change this in the settings at any time." = "非表示にしない場合、2つのDockが画面の同じ端に表示されます。AppleのDockはCove Dockを終了すると元に戻ります。この設定はいつでも変更できます。";
 "Not Now" = "今はしない";
+"Eject" = "取り出す";
+"Hide This Drive" = "このドライブを隠す";
+"Eject everything on this disk?" = "このディスク上のすべてを取り出しますか？";
+"These are on the same disk as “%@”: %@" = "“%@”と同じディスク上: %@";
+"Eject All" = "すべて取り出す";
+"Only “%@”" = "“%@”のみ";
+"“%@” is still in use. Close its files and try again." = "“%@”はまだ使用中です。ファイルを閉じてからもう一度お試しください。";
+"Show only windows on the screen of the Dock" = "Dockと同じ画面のウインドウだけを表示";
+"Show connected drives" = "接続中のドライブを表示";
+"A click opens them, a right click ejects them. Hidden ones come back when you switch this off and on again." = "クリックで開き、右クリックで取り出せます。隠したドライブは、この設定を入れ直すと戻ります。";
+"Click the app in front to minimize its windows" = "最前面のアプリをクリックしてウインドウをしまう";
+"Another click brings them back. Needs “Control of other apps” below." = "もう一度クリックすると戻ります。下の“ほかのアプリの制御”が必要です。";

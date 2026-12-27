@@ -183,7 +183,7 @@ final class DockView: NSView {
         let apps = OpenApps.shared
         tile.dot.isHidden = !Choices.isOn(Choices.dotsKey) || !apps.isOpen(tile.entry)
         switch tile.entry {
-        case .trash, .folder: drawIcon(tile)
+        case .trash, .folder, .drive: drawIcon(tile)
         case .window(let window):
             if let picture = Windows.shared.pictures[window.id] {
                 if tile.picture !== picture { tile.picture = picture; tile.icon.contents = picture.layerContents(forContentsScale: 1) }
@@ -823,6 +823,10 @@ final class DockView: NSView {
             // Holding Option leaves only copying, holding Command only moving.
             let isMove = mask.contains(.generic) || mask.contains(.move)
             return isMove && (!mask.contains(.copy) || FileMover.moves(files[0], to: URL(filePath: path))) ? .move : .copy
+        case .drive(let path):
+            // Copied, as in Finder, unless it comes from the same drive.
+            guard FileManager.default.isWritableFile(atPath: path) else { return nil }
+            return !mask.contains(.copy) || (mask.contains(.generic) || mask.contains(.move)) && FileMover.moves(files[0], to: URL(filePath: path)) ? .move : .copy
         case .trash: return mask.contains(.delete) ? .delete : mask.contains(.generic) ? .generic : .move
         case .window, .separator: return nil
         }

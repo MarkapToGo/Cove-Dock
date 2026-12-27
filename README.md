@@ -38,6 +38,9 @@ Cove Dock takes the place of Apple's Dock while it runs, on every screen. It is 
 - **Badges:** The red numbers of your apps
 - **Minimized windows:** As a small picture in the Dock
 - **Left, bottom or right:** Like Apple’s Dock
+- **Connected drives:** A click opens them, a right click ejects them. Files can be dropped on them.
+- **Click again:** A click on the app in front minimizes its windows, the next one brings them back. Off at first.
+- **Only this screen:** Each Dock previews only the windows on its screen. Off at first.
 - **Your settings:** Copied from Apple’s Dock
 - **Keyboard:** ⌃F3, then arrows or letters, also in open folders. Return opens, Esc ends.
 - **Downloads:** A bar on their folder shows how far they are
@@ -58,6 +61,7 @@ Its movements were filmed and its colors measured next to Apple's Dock, in light
 | Live window previews | – | ✓ |
 | On every screen at once | – | ✓ |
 | No Finder icon | – | ✓ |
+| Connected drives, with Eject | – | ✓ |
 | Processor while you move over it | 2.3 % | 1.9 % |
 | Processor at rest | 0.02 % | 0.08 % |
 | Memory at rest | 33 MB | 31 MB |

@@ -25,6 +25,11 @@ enum TileMenu {
         switch entry {
         case .app(let app): fill(menu, app)
         case .folder(let path): fill(menu, folder: path)
+        case .drive(let path):
+            menu.addItem(actionItem(text("Open")) { OpenApps.shared.click(entry) })
+            menu.addItem(actionItem(text("Eject")) { Drives.shared.eject(path) })
+            menu.addItem(.separator())
+            menu.addItem(actionItem(text("Hide This Drive")) { Drives.shared.hide(path) })
         case .window(let window):
             menu.addItem(actionItem(text("Open")) { Windows.shared.open(window) })
             menu.addItem(actionItem(text("Close")) { Windows.shared.close(window) })

@@ -122,3 +122,15 @@
 "Hide Apple’s Dock?" = "Ocultar o Dock da Apple?";
 "Otherwise both Docks appear at the same edge of the screen. Apple’s Dock comes back when you quit Cove Dock, and you can change this in the settings at any time." = "Caso contrário, os dois Docks aparecem na mesma borda da tela. O Dock da Apple volta quando você encerra o Cove Dock, e você pode mudar isso nos ajustes a qualquer momento.";
 "Not Now" = "Agora não";
+"Eject" = "Ejetar";
+"Hide This Drive" = "Ocultar esta unidade";
+"Eject everything on this disk?" = "Ejetar tudo neste disco?";
+"These are on the same disk as “%@”: %@" = "No mesmo disco que “%@”: %@";
+"Eject All" = "Ejetar tudo";
+"Only “%@”" = "Apenas “%@”";
+"“%@” is still in use. Close its files and try again." = "“%@” ainda está em uso. Feche os arquivos e tente novamente.";
+"Show only windows on the screen of the Dock" = "Mostrar apenas janelas da tela do Dock";
+"Show connected drives" = "Mostrar unidades conectadas";
+"A click opens them, a right click ejects them. Hidden ones come back when you switch this off and on again." = "Um clique abre, um clique com o botão direito ejeta. As ocultas voltam ao desativar e ativar esta opção.";
+"Click the app in front to minimize its windows" = "Clicar no app ativo para minimizar suas janelas";
+"Another click brings them back. Needs “Control of other apps” below." = "Outro clique as traz de volta. Requer “Controle de outros apps” abaixo.";

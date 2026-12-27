@@ -416,7 +416,7 @@ import Testing
         let side = DockSide.allCases[seed % 3], (view, window) = make(grows: seed % 2 == 0, side: side), board = NSPasteboard(name: .init("CoveDockTest.\(UUID().uuidString)"))
         defer { board.releaseGlobally() }
         // Menus wait for an answer, so nothing here holds an icon long enough for one.
-        let all = entries, more: [DockEntry] = ["Chess", "Books", "Clock", "Stocks"].map { .app(DockApp(id: $0 == "Clock" ? ClockIcon.id : "test.\($0)", path: "/System/Applications/\($0).app")) } + [.folder("/usr"), .folder("/etc/hosts"), .folder("/not/there")]
+        let all = entries, more: [DockEntry] = ["Chess", "Books", "Clock", "Stocks"].map { .app(DockApp(id: $0 == "Clock" ? ClockIcon.id : "test.\($0)", path: "/System/Applications/\($0).app")) } + [.folder("/usr"), .drive("/"), .drive("/Volumes"), .folder("/etc/hosts"), .folder("/not/there")]
         var now = all
         view.onChange = { _, new, _ in now = new }
         func point() -> NSPoint { NSPoint(x: .random(in: -20...view.bounds.width + 20, using: &random), y: .random(in: -20...view.bounds.height + 20, using: &random)) }

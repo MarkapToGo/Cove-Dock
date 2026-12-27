@@ -7,6 +7,7 @@ enum Choices {
     static let tileKey = "Tile", largestKey = "Largest", growsKey = "Grows", sideKey = "Side", hidesKey = "Hides", jumpsKey = "Jumps", dotsKey = "Dots"
     static let recentKey = "Recent", everyScreenKey = "EveryScreen", intoAppKey = "MinimizesIntoApp", previewsKey = "Previews"
     static let peekKey = "Peeks", previewHeightKey = "PreviewHeight", menuIconKey = "MenuIcon"
+    static let drivesKey = "Drives", clickAgainKey = "ClickMinimizes", ownScreenKey = "OwnScreenOnly"
     static let sizes: ClosedRange<Double> = 16...128
 
     private static var store: UserDefaults { .standard }
@@ -15,7 +16,7 @@ enum Choices {
 
     /// Tells whether this is the very first start.
     @discardableResult static func prepare() -> Bool {
-        store.register(defaults: [jumpsKey: true, dotsKey: true, everyScreenKey: true, previewsKey: true, peekKey: true, menuIconKey: true, previewHeightKey: 130.0, sideKey: DockSide.bottom.rawValue, tileKey: 64.0, largestKey: 100.0])
+        store.register(defaults: [jumpsKey: true, dotsKey: true, everyScreenKey: true, previewsKey: true, peekKey: true, menuIconKey: true, drivesKey: true, previewHeightKey: 130.0, sideKey: DockSide.bottom.rawValue, tileKey: 64.0, largestKey: 100.0])
         guard store.data(forKey: "Kept") == nil else { return false }
         copyApple()
         return true
@@ -54,6 +55,12 @@ enum Choices {
         // Apple writes a slash at the end of a folder. Without it, the same folder is always the same text and never stands here twice.
         get { (store.stringArray(forKey: "Folders") ?? []).map { $0.count > 1 && $0.hasSuffix("/") ? String($0.dropLast()) : $0 } }
         set { store.set(newValue, forKey: "Folders"); NotificationCenter.default.post(name: .dockChanged, object: nil) }
+    }
+
+    /// Drives that the user doesn't want in the Dock.
+    static var hiddenDrives: [String] {
+        get { store.stringArray(forKey: "HiddenDrives") ?? [] }
+        set { store.set(newValue, forKey: "HiddenDrives"); NotificationCenter.default.post(name: .dockChanged, object: nil) }
     }
 
     static var tile: CGFloat {

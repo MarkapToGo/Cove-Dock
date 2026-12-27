@@ -41,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppleDockKeeper.resume()
         DockKey.onPress = { [weak self] in self?.takeKeys() }
         LoginItems.shared.refresh()
+        Drives.shared.start()
         OpenApps.shared.start()
         Signals.shared.start()
         build()

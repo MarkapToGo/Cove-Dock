@@ -122,3 +122,15 @@
 "Hide Apple’s Dock?" = "Скрыть Dock от Apple?";
 "Otherwise both Docks appear at the same edge of the screen. Apple’s Dock comes back when you quit Cove Dock, and you can change this in the settings at any time." = "Иначе оба Dock будут появляться у одного края экрана. Dock от Apple вернётся, когда вы завершите Cove Dock, а изменить это можно в настройках в любое время.";
 "Not Now" = "Не сейчас";
+"Eject" = "Извлечь";
+"Hide This Drive" = "Скрыть этот диск";
+"Eject everything on this disk?" = "Извлечь всё на этом диске?";
+"These are on the same disk as “%@”: %@" = "На том же диске, что и «%@»: %@";
+"Eject All" = "Извлечь всё";
+"Only “%@”" = "Только «%@»";
+"“%@” is still in use. Close its files and try again." = "«%@» ещё используется. Закройте файлы на нём и попробуйте снова.";
+"Show only windows on the screen of the Dock" = "Показывать только окна на экране этого Dock";
+"Show connected drives" = "Показывать подключённые диски";
+"A click opens them, a right click ejects them. Hidden ones come back when you switch this off and on again." = "Щелчок открывает диск, правый щелчок позволяет извлечь его. Скрытые диски вернутся, если выключить и снова включить этот параметр.";
+"Click the app in front to minimize its windows" = "Щелчок по активному приложению сворачивает его окна";
+"Another click brings them back. Needs “Control of other apps” below." = "Ещё один щелчок вернёт их. Нужно разрешение «Управление другими приложениями» ниже.";
