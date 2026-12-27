@@ -46,6 +46,7 @@
 "Open" = "開く";
 "Open at login" = "ログイン時に開く";
 "Open in Cove" = "Coveで開く";
+"%@ more in Cove" = "ほか%@項目をCoveで開く";
 "Open “%@”" = "“%@”を開く";
 "Options" = "オプション";
 "Permissions" = "アクセス権";

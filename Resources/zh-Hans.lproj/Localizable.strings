@@ -46,6 +46,7 @@
 "Open" = "打开";
 "Open at login" = "登录时打开";
 "Open in Cove" = "在Cove中打开";
+"%@ more in Cove" = "在Cove中打开其他%@项";
 "Open “%@”" = "打开“%@”";
 "Options" = "选项";
 "Permissions" = "权限";

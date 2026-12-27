@@ -50,7 +50,7 @@ import Testing
         NSApp.setActivationPolicy(.accessory)
         let files = await FolderPanel.read("/System/Applications", .name)
         for view in [Choices.FolderView.grid, .fan, .list] {
-            let keys = FolderKeys(), content = FolderContent(folder: URL(filePath: "/System/Applications"), files: files, view: view, room: 700, keys: keys) { _ in }
+            let keys = FolderKeys(), content = FolderContent(folder: URL(filePath: "/System/Applications"), files: files, view: view, room: 700, total: files.count, keys: keys) { _ in }
             let host = NSHostingView(rootView: content), window = NSPanel(contentRect: NSRect(origin: NSPoint(x: 900, y: 300), size: host.fittingSize), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.isOpaque = false

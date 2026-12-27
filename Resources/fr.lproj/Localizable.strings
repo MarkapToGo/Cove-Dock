@@ -46,6 +46,7 @@
 "Open" = "Ouvrir";
 "Open at login" = "Ouvrir avec la session";
 "Open in Cove" = "Ouvrir dans Cove";
+"%@ more in Cove" = "%@ de plus dans Cove";
 "Open “%@”" = "Ouvrir « %@ »";
 "Options" = "Options";
 "Permissions" = "Autorisations";

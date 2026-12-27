@@ -46,6 +46,7 @@
 "Open" = "Открыть";
 "Open at login" = "Открывать при входе";
 "Open in Cove" = "Открыть в Cove";
+"%@ more in Cove" = "Ещё %@ в Cove";
 "Open “%@”" = "Открыть «%@»";
 "Options" = "Параметры";
 "Permissions" = "Разрешения";

@@ -35,7 +35,7 @@ final class FolderPanel {
         let screen = (NSScreen.screens.first { $0.frame.intersects(icon) } ?? NSScreen.screens[0]).visibleFrame.insetBy(dx: 8, dy: 0)
         let room = dock.view.side == .bottom ? screen.maxY - icon.maxY - 20 : screen.height - 16
         let keys = FolderKeys()
-        let content = FolderContent(folder: URL(filePath: path, directoryHint: .isDirectory), files: files, view: view, room: room, keys: keys) { [weak self] url in
+        let content = FolderContent(folder: URL(filePath: path, directoryHint: .isDirectory), files: Array(files.prefix(200)), view: view, room: room, total: files.count, keys: keys) { [weak self] url in
             self?.close()
             if let url { OpenApps.shared.open(url) } else { OpenApps.shared.show(URL(filePath: path, directoryHint: .isDirectory)) }
         }
@@ -80,7 +80,7 @@ final class FolderPanel {
         (panel, path, dock) = (nil, nil, nil)
     }
 
-    /// Hidden files stay out. Never more than 200, because a grid of thousands helps nobody.
+    /// All files in this order. Hidden ones stay out.
     @concurrent nonisolated static func read(_ path: String, _ order: Choices.FolderOrder) async -> [URL] {
         let keys: [URLResourceKey] = [.addedToDirectoryDateKey, .contentModificationDateKey, .creationDateKey, .localizedTypeDescriptionKey, .localizedNameKey]
         let files = (try? FileManager.default.contentsOfDirectory(at: URL(filePath: path, directoryHint: .isDirectory), includingPropertiesForKeys: keys, options: .skipsHiddenFiles)) ?? []
@@ -89,7 +89,7 @@ final class FolderPanel {
         let names = Dictionary(known.map { ($0.0, $0.1?.localizedName ?? $0.0.lastPathComponent) }) { first, _ in first }
         func byName(_ one: URL, _ other: URL) -> Bool { names[one, default: ""].localizedStandardCompare(names[other, default: ""]) == .orderedAscending }
         func byDate(_ date: (URLResourceValues) -> Date?) -> [URL] { known.sorted { ($0.1.flatMap(date) ?? .distantPast) > ($1.1.flatMap(date) ?? .distantPast) }.map(\.0) }
-        let sorted: [URL] = switch order {
+        return switch order {
         case .name: files.sorted(by: byName)
         case .added: byDate(\.addedToDirectoryDate)
         case .modified: byDate(\.contentModificationDate)
@@ -99,7 +99,6 @@ final class FolderPanel {
             return first == second ? byName(one.0, other.0) : first < second
         }.map(\.0)
         }
-        return Array(sorted.prefix(200))
     }
 }
 
@@ -140,6 +139,8 @@ struct FolderContent: View {
     let folder: URL, files: [URL], view: Choices.FolderView
     /// How high it may become on this screen.
     var room: CGFloat = 1000
+    /// How many files the folder has. Not all of them are here, because a grid of thousands helps nobody.
+    var total = 0
     @ObservedObject var keys = FolderKeys()
     /// How many things of this height fit, beside what is always there.
     private func fits(_ height: CGFloat, beside other: CGFloat, atMost most: Int) -> Int { min(max(Int((room - other) / height), 1), most) }
@@ -166,7 +167,9 @@ struct FolderContent: View {
         }.buttonStyle(.plain).onDrag { NSItemProvider(object: file as NSURL) }.help(OpenApps.shared.displayName(file.path))
     }
 
-    private var openFolder: some View { Button { open(nil) } label: { Label(text("Open in Cove"), systemImage: "arrow.up.forward.app").contentShape(.rect) }.buttonStyle(.plain) }
+    /// Tells how many files are not shown here, as in Apple's Dock.
+    var folderTitle: String { total > shown.count ? String(format: text("%@ more in Cove"), (total - shown.count).formatted()) : text("Open in Cove") }
+    private var openFolder: some View { Button { open(nil) } label: { Label(folderTitle, systemImage: "arrow.up.forward.app").contentShape(.rect) }.buttonStyle(.plain) }
 
     /// The first is at the bottom. The higher up, the further it leans to the right.
     private var fan: some View {

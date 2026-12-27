@@ -526,6 +526,23 @@ import Testing
         #expect(apps.picture(of: entry, size: 64) !== first)
     }
 
+    /// A folder never hides that there is more in it than can be seen.
+    @Test func aFolderTellsHowManyFilesAreNotShown() async throws {
+        let files = FileManager.default, home = files.temporaryDirectory.appending(path: "CoveDockTest-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try files.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: home) }
+        for number in 0..<230 { try Data().write(to: home.appending(path: "\(number).txt")) }
+        let found = await FolderPanel.read(home.path, .name)
+        #expect(found.count == 230)
+        func title(_ count: Int, _ view: Choices.FolderView) -> String { FolderContent(folder: home, files: Array(found.prefix(min(count, 200))), view: view, room: 1000, total: count) { _ in }.folderTitle }
+        #expect(title(9, .fan) == text("Open in Cove") && title(200, .grid) == text("Open in Cove"))
+        #expect(title(230, .fan) == String(format: text("%@ more in Cove"), "221") && title(230, .grid) == String(format: text("%@ more in Cove"), "30"))
+        for view in [Choices.FolderView.fan, .grid, .list] {
+            let size = NSHostingView(rootView: FolderContent(folder: home, files: Array(found.prefix(200)), view: view, room: 700, total: 12_345) { _ in }).fittingSize
+            #expect(size.width < 900 && size.height <= 700)
+        }
+    }
+
     /// A folder is removed and dragged in again before its icon is gone: for a moment there are two of them.
     @Test func aThingThatComesBackAtOnceLeavesNoSecondIcon() throws {
         let (view, window) = make(), board = NSPasteboard(name: .init("CoveDockTest.\(UUID().uuidString)")), folder = DockEntry.folder("/usr")

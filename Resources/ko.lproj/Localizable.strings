@@ -46,6 +46,7 @@
 "Open" = "열기";
 "Open at login" = "로그인 시 열기";
 "Open in Cove" = "Cove에서 열기";
+"%@ more in Cove" = "Cove에서 %@개 더 보기";
 "Open “%@”" = "‘%@’ 열기";
 "Options" = "옵션";
 "Permissions" = "권한";
