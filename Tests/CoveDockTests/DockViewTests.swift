@@ -319,8 +319,14 @@ import Testing
         view.mouseUp(with: try event(.leftMouseUp, 30))
     }
 
+    /// DOCK_SEEDS=<first>-<last> tries other orders than usual.
+    private nonisolated static let seeds: ClosedRange<Int> = {
+        let ends = ProcessInfo.processInfo.environment["DOCK_SEEDS"]?.split(separator: "-").compactMap { Int($0) } ?? []
+        return ends.count == 2 && ends[0] <= ends[1] ? ends[0]...ends[1] : 1...12
+    }()
+
     /// Random things in a random order. Whatever happens, the Dock ends up showing what it should, with nothing left over.
-    @Test(arguments: 1...12) func survivesAnything(seed: Int) throws {
+    @Test(arguments: seeds) func survivesAnything(seed: Int) throws {
         var random = Numbers(state: UInt64(seed) &* 0x9E37_79B9_7F4A_7C15)
         let kept = Choices.tile
         defer { Choices.tile = kept }
@@ -487,6 +493,26 @@ import Testing
         view.show(entries)
         run(view, 0.35)
         #expect(tile.icon.frame == rest)
+    }
+
+    /// A folder is removed and dragged in again before its icon is gone: for a moment there are two of them.
+    @Test func aThingThatComesBackAtOnceLeavesNoSecondIcon() throws {
+        let (view, window) = make(), board = NSPasteboard(name: .init("CoveDockTest.\(UUID().uuidString)")), folder = DockEntry.folder("/usr")
+        defer { board.releaseGlobally() }
+        view.show(entries.dropLast() + [folder, .trash])
+        run(view, 1)
+        view.show(entries)
+        run(view, 0.03)
+        board.writeObjects([URL(filePath: "/usr", directoryHint: .isDirectory) as NSURL])
+        let line = try #require(view.tiles.firstIndex { $0.entry == .separator(1) })
+        let drag = Drag(board, window, NSPoint(x: view.bounds.midX + view.places[line].end + 1, y: 40))
+        _ = view.draggingUpdated(drag)
+        #expect(view.tiles.count { $0.entry == folder } == 2)
+        #expect(view.performDragOperation(drag))
+        view.show(entries.dropLast() + [folder, .trash])
+        run(view, 1)
+        #expect(view.tiles.map(\.entry) == entries.dropLast() + [folder, .trash])
+        #expect(view.icons.layer?.sublayers?.count == view.tiles.count * 4)
     }
 
     @Test func aFolderIsTheSameWithAndWithoutSlash() {

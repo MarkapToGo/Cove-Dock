@@ -147,7 +147,8 @@ final class DockView: NSView {
         let isFirst = tiles.isEmpty
         if entries != tiles.filter({ !$0.isLeaving }).map(\.entry) {
             let old = tiles, before = restingMiddles()
-            var known = Dictionary(old.map { ($0.entry, $0) }) { first, _ in first }
+            // The same thing can be here twice: still shrinking away, and already dragged in again. The new one stays.
+            var known = Dictionary(old.map { ($0.entry, $0) }) { first, second in first.isLeaving ? second : first }
             var new = entries.map { entry in
                 let tile = known.removeValue(forKey: entry) ?? make(entry, presence: isFirst ? 1 : 0)
                 tile.entry = entry
@@ -155,7 +156,8 @@ final class DockView: NSView {
                 return tile
             }
             // Those that go shrink where they were.
-            for (index, tile) in old.enumerated() where known[tile.entry] === tile { tile.isLeaving = true; new.insert(tile, at: min(index, new.count)) }
+            let kept = Set(new.map(ObjectIdentifier.init))
+            for (index, tile) in old.enumerated() where !kept.contains(ObjectIdentifier(tile)) { tile.isLeaving = true; new.insert(tile, at: min(index, new.count)) }
             tiles = new
             fit()
             slide(from: before)
