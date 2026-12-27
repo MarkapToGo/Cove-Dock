@@ -46,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Signals.shared.start()
         build()
         followSettings()
+        Updater.shared.start()
         // Shown for a moment, so that it is clear where it is.
         for dock in docks { dock.peek() }
         if isFirst { DispatchQueue.main.async { self.welcome() } }
@@ -98,7 +99,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// A quit in the normal way brings Apple's Dock back at once. After anything else, the second process does.
-    func applicationWillTerminate(_ notification: Notification) { AppleDockKeeper.restore() }
+    func applicationWillTerminate(_ notification: Notification) {
+        AppleDockKeeper.restore()
+        Updater.shared.finish()
+    }
 
     /// Opening it a second time shows the settings, because there is no other window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -160,3 +164,4 @@ extension Notification.Name {
 }
 
 func text(_ key: String) -> String { Bundle.main.localizedString(forKey: key, value: key, table: nil) }
+func text(_ key: String, _ values: any CVarArg...) -> String { String(format: text(key), locale: .current, arguments: values) }

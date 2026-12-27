@@ -124,6 +124,7 @@ enum TileMenu {
         let sides: [(DockSide, String)] = [(.left, text("Left")), (.bottom, text("Bottom")), (.right, text("Right"))]
         menu.addItem(submenu(text("Position on Screen"), sides.map { side, title in actionItem(title, isOn: Choices.side == side) { Choices.side = side } }))
         menu.addItem(.separator())
+        if let version = Updater.shared.ready { menu.addItem(actionItem(text("Restart to Update to %@", version)) { Updater.shared.restart() }) }
         menu.addItem(actionItem(text("Dock Settings …")) { SettingsWindow.shared.show() })
     }
 }

@@ -15,6 +15,8 @@ cp Resources/Info.plist "$app/Contents/"
 # A release sets both. The build number has to grow with every release.
 [ -z "${COVE_VERSION:-}" ] || plutil -replace CFBundleShortVersionString -string "$COVE_VERSION" "$app/Contents/Info.plist"
 [ -z "${COVE_BUILD:-}" ] || plutil -replace CFBundleVersion -string "$COVE_BUILD" "$app/Contents/Info.plist"
+# Only releases update themselves, never a copy built from the source.
+[ -z "${COVE_VERSION:-}" ] || plutil -insert CoveUpdates -bool true "$app/Contents/Info.plist"
 cp -R Resources/*.lproj "$app/Contents/Resources/"
 cp Resources/CompiledIcon/* "$app/Contents/Resources/"
 # With the certificate that Cove uses too (see build-signed.sh), macOS sees every version as the same app and keeps the

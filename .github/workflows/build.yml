@@ -30,17 +30,29 @@ jobs:
         run: scripts/test.sh
       # On the same machine, because these machines are scarce.
       - name: Build the installer
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         env:
           COVE_ARCHS: arm64 x86_64
-          TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
-        run: |
-          export COVE_VERSION="${TAG#v}" COVE_BUILD="$GITHUB_RUN_NUMBER"
-          scripts/build-app.sh
-          scripts/make-dmg.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        run: scripts/build-app.sh && scripts/make-dmg.sh
+      - if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Cove-Dock
           path: build/Cove-Dock.dmg
+          if-no-files-found: error
+          retention-days: 14
+      - name: Build and sign the release
+        if: ${{ startsWith(github.ref, 'refs/tags/') }}
+        env:
+          COVE_UPDATE_KEY: ${{ secrets.COVE_UPDATE_KEY }}
+          COVE_CERTIFICATE: ${{ secrets.COVE_CERTIFICATE }}
+          COVE_CERTIFICATE_PASSWORD: ${{ secrets.COVE_CERTIFICATE_PASSWORD }}
+        run: scripts/make-release.sh "${GITHUB_REF_NAME#v}" "$GITHUB_RUN_NUMBER"
+      - if: ${{ startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: build/release/
           if-no-files-found: error
           retention-days: 14
 
@@ -58,9 +70,10 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - name: Get what the Mac has built
-        run: gh run download "$GITHUB_RUN_ID" --name Cove-Dock --dir release
-      # Everything is uploaded before anyone can see the release.
+        run: gh run download "$GITHUB_RUN_ID" --name release --dir release
+      # Everything is uploaded before anyone can see the release, so an update is never half there.
       - name: Publish
         run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes --title "Cove Dock ${GITHUB_REF_NAME#v}" release/Cove-Dock.dmg
+          [ "$(ls release | wc -l)" -eq 4 ]
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes --title "Cove Dock ${GITHUB_REF_NAME#v}" release/*
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest

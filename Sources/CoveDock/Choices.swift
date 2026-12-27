@@ -16,7 +16,7 @@ enum Choices {
 
     /// Tells whether this is the very first start.
     @discardableResult static func prepare() -> Bool {
-        store.register(defaults: [jumpsKey: true, dotsKey: true, everyScreenKey: true, previewsKey: true, peekKey: true, menuIconKey: true, drivesKey: true, previewHeightKey: 130.0, sideKey: DockSide.bottom.rawValue, tileKey: 64.0, largestKey: 100.0])
+        store.register(defaults: [jumpsKey: true, dotsKey: true, everyScreenKey: true, previewsKey: true, peekKey: true, menuIconKey: true, drivesKey: true, Updater.setting: true, previewHeightKey: 130.0, sideKey: DockSide.bottom.rawValue, tileKey: 64.0, largestKey: 100.0])
         guard store.data(forKey: "Kept") == nil else { return false }
         copyApple()
         return true

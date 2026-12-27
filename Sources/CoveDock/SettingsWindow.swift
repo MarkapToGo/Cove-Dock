@@ -93,7 +93,7 @@ struct SettingsView: View {
                 }
                 Toggle(isOn: $clickAgain) {
                     Text(text("Click the app in front to minimize its windows"))
-                    Text(text("Another click brings them back. Needs “Control of other apps” below."))
+                    Text(text("Another click brings them back. Needs “Control of other apps”."))
                 }
                 Toggle(isOn: Binding { system.hidesApple } set: { AppleDockKeeper.isWanted = $0; system.refresh(); Choices.changed() }) {
                     Text(text("Hide Apple’s Dock"))
@@ -106,6 +106,7 @@ struct SettingsView: View {
                 }
             }
             if !needsPermission { permissions }
+            UpdateSettings()
             Section {
                 LabeledContent {
                     Button(text("Set Up …"), action: setUp)

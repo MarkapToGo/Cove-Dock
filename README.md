@@ -83,6 +83,7 @@ An open preview needs about 1 % of the processor, and nothing once it is closed.
 - The bar shows downloads of apps that tell macOS about them.
 - "Assign To" works while Cove Dock runs. It moves an app a moment after it has started.
 - Clock shows the time and Calendar the date. Other icons that apps draw live stay still, because apps give them only to Apple's Dock.
+- Java games show the icon of their modpack (set with the mod FancyMenu) or that of Minecraft. Cove Dock reads it from the files of the game, whichever launcher you use. Other Java programs show a cup of coffee, unless they were started with an icon.
 - If the Dock is always visible, zoomed windows go behind it: macOS keeps space only for its own Dock.
 
 </details>
@@ -118,6 +119,7 @@ You need macOS 26 or later. So far it is only tested on macOS 27 with Apple sili
 | `./scripts/test.sh` | Runs the tests |
 | `./scripts/make-dmg.sh` | Packs the built app into an installer |
 | `./scripts/build-signed.sh` | Builds the app with the project's certificate, so that permissions stay after an update |
+| `./scripts/make-release.sh 0.1.0` | Builds the signed installer and the download for updates |
 | `./scripts/install.sh` | Puts the built app into Applications |
 | `./scripts/make-icon.sh` | Compiles the icon after a change in Icon Composer (needs Xcode) |
 | `./scripts/pictures.sh` | Draws the pictures on this page |
