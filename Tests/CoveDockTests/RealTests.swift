@@ -93,6 +93,46 @@ import Testing
         }
     }
 
+    /// DOCK_PREVIEWS=<seconds>. The windows of the apps that are open now, shown again and again. Nothing is clicked. Needs Screen Recording.
+    @Test(.enabled(if: value("DOCK_PREVIEWS") != nil)) func previewsOfOpenApps() async throws {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.accessory)
+        Choices.prepare()
+        OpenApps.shared.start()
+        try #require(Windows.maySeePictures)
+        let dock = DockController(screen: try #require(NSScreen.screens.first)), area = NSScreen.screens[0].frame, before = NSApp.windows.count
+        let entries = OpenApps.shared.open.filter { !DockEntry.left.contains($0.id) }.map(DockEntry.app)
+        final class Weak { weak var view: NSView?; init(_ view: NSView) { self.view = view } }
+        let size = UserDefaults.standard.object(forKey: Choices.previewHeightKey)
+        defer { UserDefaults.standard.set(size, forKey: Choices.previewHeightKey) }
+        var seen: [ObjectIdentifier: Weak] = [:], opened: Set<DockEntry> = [], count = 0
+        let end = Date.now.addingTimeInterval(Double(Self.value("DOCK_PREVIEWS") ?? "") ?? 20)
+        while Date.now < end {
+            let entry = try #require(entries.randomElement())
+            UserDefaults.standard.set([0.0, 100, 130, 180].randomElement()!, forKey: Choices.previewHeightKey)
+            Previews.shared.hover(entry, icon: NSRect(x: .random(in: area.minX...area.maxX - 70), y: area.minY + 10, width: 70, height: 70), dock: dock)
+            try await Task.sleep(for: .milliseconds(Int.random(in: 0...1800)))
+            for panel in NSApp.windows where panel.isVisible {
+                guard let host = panel.contentView as? PreviewHost<PreviewContent> else { continue }
+                if seen[ObjectIdentifier(host)]?.view == nil { seen[ObjectIdentifier(host)] = Weak(host); count += 1 }
+                opened.insert(entry)
+                #expect(NSScreen.screens[0].visibleFrame.contains(panel.frame))
+            }
+            switch Int.random(in: 0..<4) {
+            case 0: Previews.shared.hover(nil, icon: .zero, dock: dock)
+            case 1: Previews.shared.dismiss(entry)
+            case 2: Previews.shared.dismiss(nil)
+            default: break
+            }
+            #expect(NSApp.windows.count { $0.isVisible && $0.contentView is PreviewHost<PreviewContent> } <= 2, "one, and one that fades out")
+        }
+        Previews.shared.dismiss(nil)
+        try await Task.sleep(for: .seconds(1))
+        print("previews: \(count) of \(opened.count) apps, left \(seen.values.count { $0.view != nil }), windows \(before) → \(NSApp.windows.count)")
+        #expect(!opened.isEmpty && seen.values.count { $0.view != nil } <= 1 && !dock.view.isBusy)
+        dock.close()
+    }
+
     /// DOCK_WHOLE=<seconds>. Whole Docks on the real screens: keyboard, open folders, changed settings and rebuilt Docks in a random order.
     @Test(.enabled(if: value("DOCK_WHOLE") != nil)) func wholeDocksSurviveAnything() async throws {
         _ = NSApplication.shared
