@@ -88,7 +88,8 @@ enum AppleDockKeeper {
         // This runs on another thread. Swift would end the process if the closure belonged to the main one.
         source.setEventHandler { @Sendable in isGone.signal() }
         source.activate()
-        while kill(process, 0) == 0 { _ = isGone.wait(timeout: .now() + 60) }
+        // For a moment after its end macOS still knows the number, so the message counts more than the question.
+        while kill(process, 0) == 0, isGone.wait(timeout: .now() + 60) == .timedOut {}
         // A new copy, for example after an update, takes over the hidden Dock.
         sleep(2)
         let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").filter { $0.processIdentifier != getpid() && $0.processIdentifier != process }
