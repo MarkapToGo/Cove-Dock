@@ -105,6 +105,29 @@ import Testing
         }
     }
 
+    /// Each time a screen comes or goes the Docks are made anew. Nothing of the old ones may stay in memory.
+    @Test(arguments: 0..<4) func aClosedDockIsGone(state: Int) async throws {
+        let isSlow = ProcessInfo.processInfo.environment["CI"] != nil
+        try await withChoices {
+            UserDefaults.standard.set(state != 0, forKey: Choices.hidesKey)
+            let screen = try #require(NSScreen.screens.first)
+            weak var view: DockView?
+            @MainActor func use() async throws {
+                let dock = DockController(screen: screen)
+                view = dock.view
+                dock.peek(.milliseconds(50))
+                // Closed while it is still coming out, at rest, with the keyboard, and with the pointer on it.
+                if state > 0 { try await Task.sleep(for: .milliseconds(isSlow ? 1000 : 300)) }
+                if state == 2 { dock.takeKeys() }
+                if state == 3 { dock.pointerMoved(to: NSPoint(x: screen.frame.midX, y: screen.frame.minY + 1), hides: true, grows: true) }
+                dock.close()
+            }
+            try await use()
+            for _ in 0..<100 where view != nil { try await Task.sleep(for: .milliseconds(30)) }
+            #expect(view == nil)
+        }
+    }
+
     /// An app asks while the pointer rests on the Dock: it stays. If it only came out under a resting pointer, it goes again.
     @Test func theDockStaysUnderThePointer() async throws {
         let isSlow = ProcessInfo.processInfo.environment["CI"] != nil

@@ -270,6 +270,7 @@ final class DockView: NSView {
     // MARK: Movement
 
     private func move() {
+        guard !isClosed else { return }
         isStill = false
         if let link {
             if link.isPaused { last = CACurrentMediaTime(); link.isPaused = false }
@@ -281,7 +282,15 @@ final class DockView: NSView {
         self.link = link
     }
 
-    func stop() { link?.invalidate(); link = nil; holding?.cancel(); springing?.cancel() }
+    /// For good. The link would keep this view in memory, so no new one is made while the window closes.
+    func stop() {
+        isClosed = true
+        link?.invalidate()
+        link = nil
+        holding?.cancel()
+        springing?.cancel()
+    }
+    private var isClosed = false
 
     @objc private func step(_ link: CADisplayLink) {
         let now = CACurrentMediaTime()
