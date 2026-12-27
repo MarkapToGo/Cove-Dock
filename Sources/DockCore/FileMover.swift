@@ -11,6 +11,9 @@ public enum FileMover {
         return one.isEqual(other)
     }
 
+    /// Of several, one from another disk is enough: copying takes nothing away.
+    public static func moves(_ files: [URL], to folder: URL) -> Bool { !files.isEmpty && files.allSatisfy { moves($0, to: folder) } }
+
     /// With `newName`, a number is added until the name is free.
     @discardableResult
     public static func put(_ file: URL, into folder: URL, copy: Bool, newName: Bool = false) throws -> URL {
@@ -29,8 +32,18 @@ public enum FileMover {
             place = folder.appending(path: "\(name) \(number)" + (ending.isEmpty ? "" : "." + ending))
             number += 1
         }
-        // Both refuse to replace anything, even if it appeared just now.
-        if copy { try files.copyItem(at: file, to: place) } else { try files.moveItem(at: file, to: place) }
+        // Moving refuses to replace anything, even if it appeared just now.
+        if !copy, moves(file, to: folder) { try files.moveItem(at: file, to: place); return place }
+        // Copied under a hidden name first. If the disk is full or pulled out, no half folder looks like the whole one.
+        let work = folder.appending(path: ".cove-\(UUID().uuidString)")
+        do {
+            try files.copyItem(at: file, to: work)
+            try files.moveItem(at: work, to: place)
+        } catch {
+            try? files.removeItem(at: work)
+            throw error
+        }
+        if !copy { try files.removeItem(at: file) }
         return place
     }
 }

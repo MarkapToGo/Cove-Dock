@@ -27,11 +27,12 @@ final class Windows {
     }
 
     private nonisolated static func application(_ process: pid_t) -> AXUIElement {
-        let app = AXUIElementCreateApplication(process)
-        // An app that hangs must not hold up the Dock.
-        AXUIElementSetMessagingTimeout(app, 0.25)
-        return app
+        _ = patience
+        return AXUIElementCreateApplication(process)
     }
+
+    /// An app that hangs must not hold up the Dock. Set for this whole process, because every window has a time of its own otherwise.
+    private nonisolated static let patience = AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.25)
 
     // MARK: Shrunk windows
 

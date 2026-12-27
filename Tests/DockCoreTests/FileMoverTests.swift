@@ -30,6 +30,23 @@ struct FileMoverTests {
         #expect(throws: FileMover.Problem.intoItself) { try FileMover.put(to, into: to, copy: true) }
         #expect(try FileMover.put(moved, into: to, copy: false) == moved, "already there")
         #expect(FileMover.moves(moved, to: from))
+        // One from another disk among them: then all are copied, because that takes nothing away.
+        #expect(FileMover.moves([moved, from], to: to) && !FileMover.moves([moved, URL(filePath: "/dev/null")], to: to) && !FileMover.moves([], to: to))
+    }
+
+    /// Half a folder must not look like the whole one.
+    @Test func leavesNothingHalfCopied() throws {
+        let files = FileManager.default, root = files.temporaryDirectory.appending(path: "CoveDockHalf-\(UUID().uuidString)")
+        let from = root.appending(path: "Fotos"), to = root.appending(path: "Ziel"), closed = from.appending(path: "zu.txt")
+        for folder in [from, to] { try files.createDirectory(at: folder, withIntermediateDirectories: true) }
+        defer { try? files.removeItem(at: root) }
+        for name in ["a.txt", "zu.txt"] { try Data("x".utf8).write(to: from.appending(path: name)) }
+        try files.setAttributes([.posixPermissions: 0], ofItemAtPath: closed.path)
+        #expect(throws: (any Error).self) { try FileMover.put(from, into: to, copy: true) }
+        #expect(try files.contentsOfDirectory(atPath: to.path).isEmpty && files.contentsOfDirectory(atPath: from.path).count == 2)
+        try files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: closed.path)
+        try FileMover.put(from, into: to, copy: true)
+        #expect(try files.contentsOfDirectory(atPath: to.path) == ["Fotos"] && files.contentsOfDirectory(atPath: to.appending(path: "Fotos").path).count == 2)
     }
 
     /// Hundreds of files and folders with nearly the same names, moved and copied into two folders. Nothing is ever lost or replaced.

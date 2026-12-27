@@ -72,7 +72,7 @@ enum DockActions {
         switch entry {
         case .app(let app): OpenApps.shared.open(files, with: app)
         case .folder(let path), .drive(let path): put(files, into: URL(filePath: path, directoryHint: .isDirectory), copy: operation == .copy)
-        case .trash: trash(files)
+        case .trash: if operation != .delete { trash(files) }
         case .window, .separator: break
         }
     }

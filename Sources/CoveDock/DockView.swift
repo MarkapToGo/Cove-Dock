@@ -822,12 +822,13 @@ final class DockView: NSView {
             guard OpenApps.isFolder(path) else { return nil }
             // Holding Option leaves only copying, holding Command only moving.
             let isMove = mask.contains(.generic) || mask.contains(.move)
-            return isMove && (!mask.contains(.copy) || FileMover.moves(files[0], to: URL(filePath: path))) ? .move : .copy
+            return isMove && (!mask.contains(.copy) || FileMover.moves(files, to: URL(filePath: path))) ? .move : .copy
         case .drive(let path):
             // Copied, as in Finder, unless it comes from the same drive.
             guard FileManager.default.isWritableFile(atPath: path) else { return nil }
-            return !mask.contains(.copy) || (mask.contains(.generic) || mask.contains(.move)) && FileMover.moves(files[0], to: URL(filePath: path)) ? .move : .copy
-        case .trash: return mask.contains(.delete) ? .delete : mask.contains(.generic) ? .generic : .move
+            return !mask.contains(.copy) || (mask.contains(.generic) || mask.contains(.move)) && FileMover.moves(files, to: URL(filePath: path)) ? .move : .copy
+        // "Delete" asks the source to do it, so that is only the last choice. Otherwise both would.
+        case .trash: return [.generic, .move, .delete].first { mask.contains($0) }
         case .window, .separator: return nil
         }
     }

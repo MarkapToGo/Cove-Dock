@@ -84,6 +84,11 @@ final class Previews {
             var misses = 0, rounds = 0, known = found.map { Shape(id: $0.0.id, size: $0.0.frame?.size) }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(150))
+                // The window went away while its picture was carried, so nobody told that it was let go.
+                if ghost != nil, NSEvent.pressedMouseButtons == 0 {
+                    ghost?.close()
+                    (ghost, isBusy) = (nil, false)
+                }
                 misses = isBusy || hovered == entry || panel.frame.insetBy(dx: -16, dy: -16).contains(NSEvent.mouseLocation) ? 0 : misses + 1
                 if misses > 1 { break }
                 // After a window was closed, another one can be under a pointer that didn't move.

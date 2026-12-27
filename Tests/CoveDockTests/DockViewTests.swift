@@ -367,6 +367,13 @@ import Testing
         // Near the edge of the Trash it is meant for the Trash, which stays where it is.
         for part in [0.12, 0.5, 0.88] { #expect(hold("/etc/hosts", 7, part) != [] && view.tiles.count == entries.count) }
         view.draggingExited(nil)
+        // "Delete" would ask the source to delete as well. So it is only said if the source allows nothing else.
+        for (mask, wanted) in [([.copy, .move, .generic, .delete], .generic), ([.move, .delete], .move), (.delete, .delete)] as [(NSDragOperation, NSDragOperation)] {
+            let drag = Drag(board, window, NSPoint(x: view.bounds.midX + view.places[7].start + view.places[7].length / 2, y: 50))
+            drag.draggingSourceOperationMask = mask
+            #expect(view.draggingUpdated(drag) == wanted)
+            view.draggingExited(nil)
+        }
         // An app behind the line stays outside, in front of it there is room.
         let app = "/System/Applications/Chess.app"
         _ = hold(app, 6, 0.02)
@@ -1310,7 +1317,7 @@ private struct Numbers: RandomNumberGenerator {
 @MainActor private final class Drag: NSObject, @MainActor NSDraggingInfo {
     let draggingPasteboard: NSPasteboard, draggingDestinationWindow: NSWindow?, draggingLocation: NSPoint
     init(_ board: NSPasteboard, _ window: NSWindow, _ point: NSPoint) { draggingPasteboard = board; draggingDestinationWindow = window; draggingLocation = point }
-    var draggingSourceOperationMask: NSDragOperation { [.copy, .generic, .move] }
+    var draggingSourceOperationMask: NSDragOperation = [.copy, .generic, .move]
     var draggedImageLocation: NSPoint { draggingLocation }
     var draggedImage: NSImage? { nil }
     var draggingSource: Any? { nil }
