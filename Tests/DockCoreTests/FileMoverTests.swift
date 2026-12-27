@@ -22,6 +22,10 @@ struct FileMoverTests {
         #expect(moved.lastPathComponent == "a 3.txt" && !files.fileExists(atPath: new.path))
         #expect(try read(to.appending(path: "a.txt")) == "old")
 
+        // A dot in the name of a folder is no ending.
+        for folder in [from, to] { try files.createDirectory(at: folder.appending(path: "Version 1.2"), withIntermediateDirectories: true) }
+        #expect(try FileMover.put(from.appending(path: "Version 1.2"), into: to, copy: false, newName: true).lastPathComponent == "Version 1.2 2")
+
         #expect(throws: FileMover.Problem.intoItself) { try FileMover.put(root, into: to, copy: false) }
         #expect(throws: FileMover.Problem.intoItself) { try FileMover.put(to, into: to, copy: true) }
         #expect(try FileMover.put(moved, into: to, copy: false) == moved, "already there")

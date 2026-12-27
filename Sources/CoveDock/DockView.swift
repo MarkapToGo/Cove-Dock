@@ -128,7 +128,10 @@ final class DockView: NSView {
     private var presence: [CGFloat] { tiles.map(\.presence) }
     var restingLength: CGFloat { layout.length(of: slots) }
 
-    private func fit() { layout = chosen.fitting(tiles.filter { !$0.isLeaving }.map { $0.entry.isSeparator ? .separator : .icon }, in: length - 120) }
+    private func fit() { layout = chosen.fitting(tiles.filter { !$0.isLeaving }.map { $0.entry.isSeparator ? .separator : .icon }, in: length) }
+
+    /// The largest icons with which everything still fits on this screen.
+    private var most: CGFloat { DockLayout(tile: Choices.sizes.upperBound, largest: Choices.sizes.upperBound).fitting(tiles.filter { !$0.isLeaving }.map { $0.entry.isSeparator ? .separator : .icon }, in: length).tile }
 
     // MARK: Contents
 
@@ -158,6 +161,8 @@ final class DockView: NSView {
         CATransaction.setDisableActions(true)
         for tile in tiles { dress(tile) }
         CATransaction.commit()
+        // Something came or went, so the selected icon is somewhere else now.
+        if hasKeys { select(selected.flatMap { $0.isLeaving ? nil : $0 } ?? tiles.first { !$0.isLeaving && !$0.entry.isSeparator }) }
         move()
     }
 
@@ -551,10 +556,10 @@ final class DockView: NSView {
         guard let tile, let index = tiles.firstIndex(where: { $0 === tile }) else { return }
         selected = tile
         // Icons move aside while they grow, so the place is looked for at which this one is in the middle.
-        let resting = layout.resting(slots, presence: presence)
+        let settled = tiles.map { $0.isLeaving ? CGFloat(0) : 1 }, resting = layout.resting(slots, presence: settled)
         guard let first = resting.first, let last = resting.last else { return }
         let middle = stride(from: first.start, through: last.end, by: 2).min { one, other in
-            func away(_ point: CGFloat) -> CGFloat { abs((grows ? layout.places(slots, presence: presence, pointer: point, strength: 1) : resting)[index].middle - point) }
+            func away(_ point: CGFloat) -> CGFloat { abs((grows ? layout.places(slots, presence: settled, pointer: point, strength: 1) : resting)[index].middle - point) }
             return away(one) < away(other)
         } ?? resting[index].middle
         let place = rect(middle: middle, away: margin + layout.thickness / 2, length: 0, height: 0)
@@ -583,7 +588,7 @@ final class DockView: NSView {
             showMenu(tile)
             giveKeys()
         default:
-            guard let letters = event.characters, letters.first?.isLetter == true || letters.first?.isNumber == true else { return }
+            guard event.modifierFlags.isDisjoint(with: [.command, .control]), let letters = event.characters, letters.first?.isLetter == true || letters.first?.isNumber == true else { return }
             if let found = search.type(letters, at: event.timestamp, in: all.map { OpenApps.shared.name(of: $0.entry) }) { select(all[found]) }
         }
     }
@@ -595,7 +600,7 @@ final class DockView: NSView {
         let point = convert(event.locationInWindow, from: nil)
         guard let tile = tile(at: point) else { return }
         if event.modifierFlags.contains(.control) { return showMenu(tile) }
-        if case .separator = tile.entry { grip = .resize(from: point, tile: chosen.tile); return }
+        if case .separator = tile.entry { grip = .resize(from: point, tile: layout.tile); return }
         grip = .press(tile, point)
         holding = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(500))
@@ -627,9 +632,10 @@ final class DockView: NSView {
             carry(tile, to: point)
         case .move(let tile, _): carry(tile, to: point)
         case .resize(let start, let tile):
-            let size = tile + away(point) - away(start)
+            let most = most, size = min(tile + away(point) - away(start), most)
             // With Option only the sizes in which icons are drawn sharpest, as in Apple's Dock.
-            Choices.tile = event.modifierFlags.contains(.option) ? [16, 32, 64, 128].min { abs($0 - size) < abs($1 - size) }! : size.rounded()
+            let new = event.modifierFlags.contains(.option) ? [16, 32, 64, 128].filter { $0 <= max(most, 16) }.min { abs($0 - size) < abs($1 - size) }! : size.rounded()
+            if new != Choices.tile { Choices.tile = new }
         case nil: break
         }
     }
@@ -701,12 +707,18 @@ final class DockView: NSView {
         info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
     }
 
-    /// An app or a folder held between two icons wants a place in the Dock.
+    /// An app, a folder or a file held between two icons wants a place in the Dock.
     private func entry(for files: [URL]) -> DockEntry? {
         guard files.count == 1, let file = files.first else { return nil }
         let path = file.standardizedFileURL.path(percentEncoded: false), short = path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
         if file.pathExtension == "app" { return Bundle(url: file)?.bundleIdentifier.map { .app(DockApp(id: $0, path: short)) } }
-        return file.hasDirectoryPath && !NSWorkspace.shared.isFilePackage(atPath: short) ? .folder(short) : nil
+        return .folder(short)
+    }
+
+    /// Apps stand before the dividing line, folders and files behind it.
+    private func belongs(_ entry: DockEntry, at place: CGFloat) -> Bool {
+        guard let line = tiles.firstIndex(where: { $0.entry == .separator(1) }), places.indices.contains(line) else { return true }
+        return (place < places[line].middle) == (entry.app != nil)
     }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
@@ -715,7 +727,7 @@ final class DockView: NSView {
         let point = convert(sender.draggingLocation, from: nil), here = along(point), files = files(sender)
         defer { move() }
         guard !files.isEmpty else { return [] }
-        let entry = entry(for: files)
+        let entry = entry(for: files).flatMap { belongs($0, at: here) ? $0 : nil }
         if let index = places.firstIndex(where: { here >= $0.start && here < $0.end }), tiles.indices.contains(index), tiles[index] !== guest {
             let tile = tiles[index], place = places[index]
             // On the icon itself, not between two of them.
@@ -727,7 +739,10 @@ final class DockView: NSView {
             }
         }
         dropTile = nil
-        guard let entry, !tiles.contains(where: { $0.entry == entry && $0 !== guest && !$0.isLeaving }) else { return [] }
+        guard let entry, !tiles.contains(where: { $0.entry == entry && $0 !== guest && !$0.isLeaving }) else {
+            if let guest { guest.isLeaving = true; self.guest = nil }
+            return []
+        }
         if guest == nil {
             let tile = make(entry, presence: 0)
             tiles.append(tile)
@@ -742,6 +757,7 @@ final class DockView: NSView {
         switch entry {
         case .app: return files.contains { $0.pathExtension == "app" } ? nil : mask.contains(.generic) ? .generic : .copy
         case .folder(let path):
+            guard OpenApps.isFolder(path) else { return nil }
             // Holding Option leaves only copying, holding Command only moving.
             let isMove = mask.contains(.generic) || mask.contains(.move)
             return isMove && (!mask.contains(.copy) || FileMover.moves(files[0], to: URL(filePath: path))) ? .move : .copy

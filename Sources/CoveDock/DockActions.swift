@@ -8,7 +8,7 @@ enum DockActions {
         if case .folder = entry, !keys.contains(.command) {} else { FolderPanel.shared.close() }
         // Command shows where something is, as in Apple's Dock.
         if keys.contains(.command), !keys.contains(.option) { return reveal(entry) }
-        if case .folder(let path) = entry { return FolderPanel.shared.toggle(path, icon: icon, dock: dock) }
+        if case .folder(let path) = entry, OpenApps.isFolder(path) { return FolderPanel.shared.toggle(path, icon: icon, dock: dock) }
         let front = NSWorkspace.shared.frontmostApplication
         OpenApps.shared.click(entry)
         guard case .app(let app) = entry, keys.contains(.option) else { return }

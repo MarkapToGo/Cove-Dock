@@ -232,6 +232,104 @@ import Testing
         #expect(view.shownName == nil)
     }
 
+    @Test func theSelectionStaysWhenAnotherAppComesOrGoes() throws {
+        let (view, window) = make()
+        func press(_ code: UInt16, _ letters: String = "", _ keys: NSEvent.ModifierFlags = []) throws {
+            view.keyDown(with: try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: keys, timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: letters, charactersIgnoringModifiers: letters, isARepeat: false, keyCode: code)))
+            run(view, 0.6)
+        }
+        view.takeKeys()
+        for _ in 0..<3 { try press(124) }
+        let name = OpenApps.shared.name(of: entries[3])
+        #expect(view.shownName == name)
+        // Two in front of it go, and it moves with them.
+        view.show(Array(entries.dropFirst(2)))
+        run(view, 1)
+        #expect(view.shownName == name)
+        view.show(entries)
+        run(view, 1)
+        #expect(view.shownName == name)
+        // Shortcuts are no letters, and the selected app itself ends.
+        try press(46, "m", .command)
+        #expect(view.shownName == name)
+        view.show(entries.filter { $0 != entries[3] })
+        run(view, 1)
+        #expect(view.shownName == OpenApps.shared.name(of: entries[0]))
+        view.giveKeys()
+    }
+
+    /// Apps go to the apps, files and folders behind the line. Elsewhere nothing makes room.
+    @Test func thingsFromElsewhereFindTheirPlace() throws {
+        let (view, window) = make(), board = NSPasteboard(name: .init("CoveDockTest.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        var changed: [DockEntry] = []
+        view.onChange = { moved, _, _ in changed.append(moved) }
+        func hold(_ path: String, _ index: Int, _ part: Double) -> NSDragOperation {
+            board.clearContents()
+            board.writeObjects([URL(filePath: path) as NSURL])
+            let place = view.places[index]
+            defer { run(view, 0.6) }
+            return view.draggingUpdated(Drag(board, window, NSPoint(x: view.bounds.midX + place.start + place.length * part, y: 50)))
+        }
+        // A file between two apps: over an app it would open there, but no place is made.
+        #expect(hold("/etc/hosts", 1, 0.02) != [] && view.tiles.count == entries.count)
+        view.draggingExited(nil)
+        // Between the folder and the Trash it is taken in.
+        #expect(hold("/etc/hosts", 6, 0.02) != [] && view.tiles.count == entries.count + 1)
+        #expect(view.performDragOperation(Drag(board, window, .zero)))
+        #expect(changed == [.folder("/etc/hosts")] || changed == [.folder("/private/etc/hosts")])
+        view.show(entries)
+        run(view, 1)
+        // An app behind the line stays outside, in front of it there is room.
+        let app = "/System/Applications/Chess.app"
+        _ = hold(app, 6, 0.02)
+        #expect(view.tiles.count == entries.count)
+        #expect(hold(app, 2, 0.02) != [] && view.tiles.count == entries.count + 1)
+        view.draggingExited(nil)
+        run(view, 1)
+        #expect(view.tiles.count == entries.count && !view.isBusy)
+    }
+
+    /// The icons are already as large as the screen allows, so pulling further changes nothing.
+    @Test func theLineNeverPullsPastTheScreen() throws {
+        let before = Choices.tile
+        defer { Choices.tile = before }
+        let frame = NSRect(x: 0, y: 0, width: 900, height: 300), window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        Choices.tile = 128
+        let view = DockView(frame: frame, layout: Choices.layout)
+        window.contentView = view
+        view.show(entries)
+        view.isShown = true
+        run(view, 1)
+        let line = try #require(view.places.indices.first { view.tiles[$0].entry.isSeparator }), x = view.bounds.midX + view.places[line].middle
+        func event(_ kind: NSEvent.EventType, _ y: Double) throws -> NSEvent { try #require(NSEvent.mouseEvent(with: kind, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)) }
+        let size = view.places[0].size
+        #expect(size < 128)
+        view.mouseDown(with: try event(.leftMouseDown, 40))
+        view.mouseDragged(with: try event(.leftMouseDragged, 90))
+        #expect(Choices.tile == size, "not larger than what fits")
+        view.mouseDragged(with: try event(.leftMouseDragged, 30))
+        #expect(Choices.tile == size - 10, "and smaller at once")
+        view.mouseUp(with: try event(.leftMouseUp, 30))
+    }
+
+    @Test func foldersAndPreviewsStayOnSmallScreens() {
+        let files = (0..<60).map { URL(filePath: "/tmp/File \($0).txt") }
+        for room in [350.0, 500, 620, 900, 1300] {
+            for view in [Choices.FolderView.fan, .grid, .list] {
+                let size = NSHostingView(rootView: FolderContent(folder: URL(filePath: "/tmp"), files: files, view: view, room: room) { _ in }).fittingSize
+                #expect(size.height <= room && size.height > 150, "\(view) \(room) \(size)")
+            }
+            for height in [0.0, 100, 130, 180] {
+                let model = PreviewModel(app: DockApp(id: "x", path: "/System/Applications/Mail.app"), height: height, room: 700, tall: room)
+                model.set((1...12).map { (Windows.Item(id: $0, title: "Window \($0)", isShrunk: false, isFront: false, element: nil, frame: CGRect(x: 0, y: 0, width: 1200, height: 800)), nil) })
+                let size = NSHostingView(rootView: PreviewContent(model: model)).fittingSize
+                #expect(size.height <= room && size.width <= 760, "\(height) \(room) \(size)")
+            }
+        }
+    }
+
     @Test func aDownloadFillsTheBarOfItsFolder() {
         let path = "/CoveDockProgress", one = UUID(), other = UUID(), progress = FolderProgress.shared
         progress.follow([path])

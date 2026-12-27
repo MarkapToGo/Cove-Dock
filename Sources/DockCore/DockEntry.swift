@@ -37,7 +37,9 @@ public enum DockEntry: Equatable, Hashable, Sendable {
         if showsRecent, !entries.isEmpty, !(others + closed).isEmpty { entries.append(.separator(0)) }
         entries += (closed + others).map(DockEntry.app)
         if !entries.isEmpty { entries.append(.separator(1)) }
-        return entries + folders.map(DockEntry.folder) + windows.map(DockEntry.window) + [.trash]
+        // Each folder once: two equal entries could not be told apart.
+        var known: Set<String> = []
+        return entries + folders.filter { known.insert($0).inserted }.map(DockEntry.folder) + windows.map(DockEntry.window) + [.trash]
     }
 
     /// Where something may go: apps to the apps, folders to the folders. `index` counts the entries without the moved one.

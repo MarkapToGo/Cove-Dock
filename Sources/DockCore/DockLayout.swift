@@ -33,9 +33,12 @@ public struct DockLayout: Equatable, Sendable {
     public var line: CGFloat { (tile * 0.8 + 10).rounded() }
 
     /// The largest icons with which everything still fits, as in Apple's Dock.
+    /// Next to the edges of the screen they also grow less, so that no icon is pushed off it.
     public func fitting(_ slots: [Slot], in length: CGFloat) -> DockLayout {
         var layout = self
-        while layout.tile > 16, layout.length(of: slots) > length { layout.tile -= 1 }
+        while layout.tile > 16, layout.length(of: slots) > length - 120 { layout.tile -= 1 }
+        let free = max(0, (length - 8 - layout.length(of: slots)) / 2)
+        layout.largest = min(largest, layout.tile + free * 2 * sin(.pi / 12))
         return layout
     }
 

@@ -23,7 +23,9 @@ public enum FileMover {
         var number = 2
         while (try? files.attributesOfItem(atPath: place.path)) != nil {
             guard newName else { throw Problem.exists }
-            let ending = file.pathExtension, name = file.deletingPathExtension().lastPathComponent
+            // The dot in the name of a folder such as "Version 1.2" is no ending.
+            let facts = try? file.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]), isFolder = facts?.isDirectory == true && facts?.isPackage != true
+            let ending = isFolder ? "" : file.pathExtension, name = isFolder ? file.lastPathComponent : file.deletingPathExtension().lastPathComponent
             place = folder.appending(path: "\(name) \(number)" + (ending.isEmpty ? "" : "." + ending))
             number += 1
         }

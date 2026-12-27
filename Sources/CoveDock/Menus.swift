@@ -87,6 +87,17 @@ enum TileMenu {
     }
 
     private static func fill(_ menu: NSMenu, folder path: String) {
+        if OpenApps.isFolder(path) { fillView(menu, path) }
+        menu.addItem(submenu(text("Options"), [
+            actionItem(text("Remove from Dock")) { Choices.folders.removeAll { $0 == path } },
+            actionItem(text("Show in Cove")) { DockActions.reveal(.folder(path)) },
+        ]))
+        menu.addItem(.separator())
+        menu.addItem(actionItem(String(format: text("Open “%@”"), FileManager.default.displayName(atPath: path))) { OpenApps.shared.click(.folder(path)) })
+    }
+
+    /// How a folder looks in the Dock and when it opens.
+    private static func fillView(_ menu: NSMenu, _ path: String) {
         menu.addItem(.sectionHeader(title: text("Sort by")))
         let order = Choices.order(of: path), view = Choices.view(of: path)
         let orders: [(Choices.FolderOrder, String)] = [(.name, text("Name")), (.added, text("Date Added")), (.modified, text("Date Modified")), (.created, text("Date Created")), (.kind, text("Kind"))]
@@ -98,12 +109,6 @@ enum TileMenu {
         let views: [(Choices.FolderView, String)] = [(.fan, text("Fan")), (.grid, text("Grid")), (.list, text("List")), (.automatic, text("Automatic"))]
         for (one, title) in views { menu.addItem(actionItem(title, isOn: one == view) { Choices.set(one, for: path) }) }
         menu.addItem(.separator())
-        menu.addItem(submenu(text("Options"), [
-            actionItem(text("Remove from Dock")) { Choices.folders.removeAll { $0 == path } },
-            actionItem(text("Show in Cove")) { DockActions.reveal(.folder(path)) },
-        ]))
-        menu.addItem(.separator())
-        menu.addItem(actionItem(String(format: text("Open “%@”"), FileManager.default.displayName(atPath: path))) { OpenApps.shared.click(.folder(path)) })
     }
 
     /// The menu on a dividing line, as in Apple's Dock. The one at the top of the screen has the same entries.

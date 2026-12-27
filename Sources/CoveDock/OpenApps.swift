@@ -87,7 +87,9 @@ final class OpenApps: NSObject {
             NSWorkspace.shared.openApplication(at: URL(filePath: app.path), configuration: .init()) { _, _ in
                 Task { @MainActor in OpenApps.shared.started(app) }
             }
-        case .folder(let path): show(URL(filePath: path, directoryHint: .isDirectory))
+        case .folder(let path):
+            guard FileManager.default.fileExists(atPath: path) else { return NSSound.beep() }
+            open(URL(filePath: path))
         case .window(let window): Windows.shared.open(window)
         case .trash: show(URL.homeDirectory.appending(path: ".Trash", directoryHint: .isDirectory))
         case .separator: break
@@ -103,6 +105,15 @@ final class OpenApps: NSObject {
     func open(_ files: [URL], with app: DockApp) {
         NSWorkspace.shared.open(files, withApplicationAt: URL(filePath: app.path), configuration: .init()) { _, _ in }
     }
+
+    /// Single files can stand beside the folders, as in Apple's Dock. A package such as a photo library counts as a file.
+    static func isFolder(_ path: String) -> Bool {
+        var isFolder: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) && isFolder.boolValue && !NSWorkspace.shared.isFilePackage(atPath: path)
+    }
+
+    /// A file opens in its app, a folder in Cove.
+    func open(_ file: URL) { if Self.isFolder(file.path(percentEncoded: false)) { show(file) } else { NSWorkspace.shared.open(file) } }
 
     /// Folders open in Cove if it is there.
     func show(_ folder: URL) {

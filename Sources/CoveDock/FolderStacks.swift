@@ -22,7 +22,11 @@ final class FolderStacks {
         let folder = open(path, O_EVTONLY)
         guard folder >= 0 else { return }
         let watcher = DispatchSource.makeFileSystemObjectSource(fileDescriptor: folder, eventMask: [.write, .delete, .rename], queue: .main)
-        watcher.setEventHandler { MainActor.assumeIsolated { FolderStacks.shared.load(path) } }
+        watcher.setEventHandler { MainActor.assumeIsolated {
+            // Deleted or renamed: another folder may take its place, and this one says nothing about it.
+            if !watcher.data.isDisjoint(with: [.delete, .rename]) { FolderStacks.shared.watchers.removeValue(forKey: path)?.cancel(); FolderStacks.shared.watch(path) }
+            FolderStacks.shared.load(path)
+        } }
         watcher.setCancelHandler { Darwin.close(folder) }
         watcher.activate()
         watchers[path] = watcher

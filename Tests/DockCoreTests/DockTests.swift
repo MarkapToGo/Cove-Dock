@@ -36,11 +36,11 @@ struct LayoutTests {
     /// Apple's Dock on a screen 1080 high with a menu bar of 30: icons of 128 or 90 become 75, and the Dock 923 long.
     @Test(arguments: [128.0, 90]) func shrinksLikeApplesDock(tile: Double) {
         let slots = Array(repeating: DockLayout.Slot.icon, count: 10) + [.separator, .icon]
-        let layout = DockLayout(tile: tile, largest: 128).fitting(slots, in: 1050 - 120)
+        let layout = DockLayout(tile: tile, largest: 128).fitting(slots, in: 1050)
         #expect(layout.tile == 75)
         #expect(abs(layout.length(of: slots) - 923) <= 2)
         // Where there is room nothing shrinks.
-        #expect(DockLayout(tile: 70, largest: 128).fitting(slots, in: 2560 - 120).tile == 70)
+        #expect(DockLayout(tile: 70, largest: 128).fitting(slots, in: 2560).tile == 70)
     }
 
     /// Filmed on Apple's Dock with eleven apps and the Trash, 70 large, growing to 100: pointer, left end, right end, middles of the apps.
@@ -94,10 +94,33 @@ struct EntryTests {
         #expect(DockEntry.kept(after: .folder("/x"), in: [], before: before) == before)
     }
 
+    /// From a small laptop to a very wide screen, with few and many icons, and the pointer anywhere: nothing leaves the screen.
+    @Test(arguments: [800.0, 1024, 1280, 1440, 1512, 1728, 1920, 2560, 3440, 5120, 6016]) func fitsOnEveryScreen(length: Double) {
+        for count in [1, 5, 12, 25, 40] {
+            let slots = [DockLayout.Slot](repeating: .icon, count: count) + [.separator, .icon, .icon]
+            for (tile, largest) in [(16.0, 128.0), (48, 128), (70, 112), (128, 128)] {
+                let layout = DockLayout(tile: tile, largest: largest).fitting(slots, in: length)
+                #expect(layout.tile <= tile && layout.largest <= largest && layout.largest >= layout.tile)
+                // More than fifty icons of the smallest size don't fit on 800 points in Apple's Dock either.
+                guard layout.length(of: slots) <= length - 120 else { #expect(layout.tile == 16); continue }
+                for pointer in stride(from: -length / 2, through: length / 2, by: length / 40) {
+                    let places = layout.places(slots, pointer: pointer, strength: 1)
+                    #expect(places[0].start - layout.side >= -length / 2 && places[places.count - 1].end + layout.side <= length / 2)
+                    // Next to each other without gaps or overlaps, whatever the pointer does.
+                    #expect(zip(places, places.dropFirst()).allSatisfy { abs($0.end - $1.start) < 0.001 && $0.length > 0 })
+                }
+            }
+        }
+    }
+
+    @Test func aFolderStandsInTheDockOnlyOnce() {
+        #expect(DockEntry.arrange(kept: [], open: [], folders: ["/a", "/b", "/a"]) == [.folder("/a"), .folder("/b"), .trash])
+    }
+
     @Test func aLongDockGetsSmaller() {
         let slots = [DockLayout.Slot](repeating: .icon, count: 40), layout = DockLayout(tile: 70, largest: 112)
-        let small = layout.fitting(slots, in: 1000)
-        #expect(small.length(of: slots) <= 1000 && small.tile > 16 && small.largest == 112)
+        let small = layout.fitting(slots, in: 1120)
+        #expect(small.length(of: slots) <= 1000 && small.tile > 16 && small.largest > small.tile)
         #expect(layout.fitting([.icon], in: 1000) == layout)
     }
 

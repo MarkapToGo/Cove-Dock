@@ -43,7 +43,7 @@ final class Previews {
         endPeek()
         self.dock?.view.isHeld = false
         let area = (NSScreen.screens.first { $0.frame.intersects(icon) } ?? NSScreen.screens[0]).visibleFrame.insetBy(dx: 8, dy: 8)
-        let model = PreviewModel(app: app, height: Choices.previewHeight, room: dock.view.side == .bottom ? area.width - 60 : area.width * 0.45)
+        let model = PreviewModel(app: app, height: Choices.previewHeight, room: dock.view.side == .bottom ? area.width - 60 : area.width * 0.45, tall: dock.view.side == .bottom ? area.maxY - icon.maxY - 10 : area.height)
         model.set(found)
         model.act = { [weak self] window, deed in self?.act(window, deed, entry, app) }
         model.actOnApp = { [weak self] deed in self?.act(on: running, deed, entry, app) }
@@ -79,7 +79,7 @@ final class Previews {
         }
         // Stays while the pointer is on the icon, on the way up, or on the pictures. Until then the pictures stay up to date.
         watching = Task {
-            var misses = 0, rounds = 0, known = found.map(\.0.id)
+            var misses = 0, rounds = 0, known = found.map { Shape(id: $0.0.id, size: $0.0.frame?.size) }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(150))
                 misses = isBusy || hovered == entry || panel.frame.insetBy(dx: -16, dy: -16).contains(NSEvent.mouseLocation) ? 0 : misses + 1
@@ -90,8 +90,10 @@ final class Previews {
                 if Task.isCancelled { return }
                 if now.isEmpty { break }
                 model.set(now)
-                if now.map(\.0.id) != known {
-                    known = now.map(\.0.id)
+                // Windows that came, went or have another size change the size of the preview.
+                let shapes = now.map { Shape(id: $0.0.id, size: $0.0.frame?.size) }
+                if shapes != known {
+                    known = shapes
                     host.layoutSubtreeIfNeeded()
                     place(panel, host.fittingSize, icon, dock.view.side, area, moves: true)
                 }
@@ -99,6 +101,8 @@ final class Previews {
             if !Task.isCancelled { close() }
         }
     }
+
+    private struct Shape: Equatable { var id: Int, size: CGSize? }
 
     private func fadeIn(_ panel: NSPanel) { NSAnimationContext.runAnimationGroup { $0.duration = 0.12; panel.animator().alphaValue = 1 } }
 
@@ -310,7 +314,8 @@ final class PreviewModel: ObservableObject {
     enum Deed { case show, close, shrink, fill, closeOthers, place(WindowPlace) }
     enum AppDeed { case closeAll, hide, quit, forceQuit }
 
-    let app: DockApp, height: CGFloat, room: CGFloat
+    /// `room` is how wide it may become, `tall` how high.
+    let app: DockApp, height: CGFloat, room: CGFloat, tall: CGFloat
     @Published private(set) var windows: [Windows.Item] = []
     @Published private(set) var pictures: [Int: CGImage] = [:]
     @Published private(set) var pointed: Int?
@@ -322,7 +327,7 @@ final class PreviewModel: ObservableObject {
     var act: (Windows.Item, Deed) -> Void = { _, _ in }
     var onPoint: (Windows.Item?) -> Void = { _ in }
 
-    init(app: DockApp, height: CGFloat, room: CGFloat) { (self.app, self.height, self.room) = (app, height, room) }
+    init(app: DockApp, height: CGFloat, room: CGFloat, tall: CGFloat = 1000) { (self.app, self.height, self.room, self.tall) = (app, height, room, tall) }
 
     func set(_ found: [(Windows.Item, CGImage?)]) {
         windows = found.map(\.0)
@@ -352,7 +357,8 @@ final class PreviewModel: ObservableObject {
     var rows: [[Windows.Item]] { Rows.fill(windows.map { size(of: $0).width + 12 }, gap: 6, room: room).map { $0.map { windows[$0] } } }
 
     /// Only titles: when the user wants it so, or when the pictures would fill more than three rows.
-    var isList: Bool { height == 0 || rows.count > 3 }
+    var isList: Bool { height == 0 || rows.count > 3 || CGFloat(rows.count) * (height + 37) + 40 > tall }
+    var listHeight: CGFloat { max(27, min(CGFloat(windows.count) * 27, 14 * 27, tall - 46)) }
 }
 
 struct PreviewContent: View {
@@ -373,7 +379,7 @@ struct PreviewContent: View {
                     VStack(spacing: 1) { ForEach(model.windows) { PreviewRow(model: model, window: $0) } }
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .frame(width: 320, height: min(CGFloat(model.windows.count) * 27, 14 * 27))
+                .frame(width: 320, height: model.listHeight)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.listArea = $0 }
             } else {
                 VStack(spacing: 6) {

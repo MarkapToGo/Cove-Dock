@@ -56,18 +56,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func build() {
+        // Both belong to a Dock that goes away now.
+        Previews.shared.dismiss(nil)
+        FolderPanel.shared.close()
         for dock in docks { dock.close() }
         docks = screens.map(DockController.init)
     }
 
     /// macOS also tells this when nothing about the screens is different, for example after sleep.
     @objc private func changedScreens() {
-        guard !isUpToDate else { return }
-        FolderPanel.shared.close()
-        build()
+        if !isUpToDate { build() }
     }
 
-    @objc private func changedSpace() { FolderPanel.shared.close() }
+    @objc private func changedSpace() {
+        FolderPanel.shared.close()
+        for dock in docks { dock.giveKeys() }
+    }
 
     private var isUpToDate: Bool {
         let screens = screens

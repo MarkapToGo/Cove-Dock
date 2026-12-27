@@ -11,6 +11,8 @@ final class DockController {
     private var leaving: Task<Void, Never>?
     /// Whether the pointer was in or near this Dock the last time.
     private var wasNear = true
+    /// Where the pointer was when the keyboard came to the Dock.
+    private var keyPoint = NSPoint.zero
 
     init(screen: NSScreen) {
         self.screen = screen.frame
@@ -75,6 +77,7 @@ final class DockController {
         FolderPanel.shared.close()
         show()
         panel.takesKeys = true
+        keyPoint = NSEvent.mouseLocation
         view.takeKeys()
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(view)
@@ -124,7 +127,11 @@ final class DockController {
     }
 
     func pointerMoved(to point: NSPoint, hides: Bool, grows: Bool) {
-        guard !view.hasKeys else { return }
+        if view.hasKeys {
+            // The mouse takes over once it is really moved over the Dock.
+            guard hypot(point.x - keyPoint.x, point.y - keyPoint.y) > 4, view.contains(NSPoint(x: point.x - panel.frame.minX, y: point.y - panel.frame.minY)) else { return }
+            view.giveKeys()
+        }
         // Nearly always the pointer is somewhere else, and there is nothing to do.
         let isNear = panel.frame.insetBy(dx: -2, dy: -2).contains(point)
         guard isNear || wasNear || view.isBusy || view.isShown && hides else { return }

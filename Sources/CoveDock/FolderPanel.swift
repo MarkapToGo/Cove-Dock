@@ -29,9 +29,11 @@ final class FolderPanel {
         let chosen = Choices.view(of: path)
         // Apple decides the same way: a fan for a few things at the bottom, otherwise a grid.
         let view: Choices.FolderView = chosen == .automatic ? files.count <= 9 && dock.view.side == .bottom ? .fan : .grid : chosen == .fan && dock.view.side != .bottom ? .grid : chosen
-        let content = FolderContent(folder: URL(filePath: path, directoryHint: .isDirectory), files: files, view: view) { [weak self] url in
+        let screen = (NSScreen.screens.first { $0.frame.intersects(icon) } ?? NSScreen.screens[0]).visibleFrame.insetBy(dx: 8, dy: 0)
+        let room = dock.view.side == .bottom ? screen.maxY - icon.maxY - 20 : screen.height - 16
+        let content = FolderContent(folder: URL(filePath: path, directoryHint: .isDirectory), files: files, view: view, room: room) { [weak self] url in
             self?.close()
-            if let url { NSWorkspace.shared.open(url) } else { OpenApps.shared.show(URL(filePath: path, directoryHint: .isDirectory)) }
+            if let url { OpenApps.shared.open(url) } else { OpenApps.shared.show(URL(filePath: path, directoryHint: .isDirectory)) }
         }
         let host = NSHostingView(rootView: content)
         let size = host.fittingSize
@@ -43,7 +45,6 @@ final class FolderPanel {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         panel.isReleasedWhenClosed = false
         panel.contentView = host
-        let screen = (NSScreen.screens.first { $0.frame.intersects(icon) } ?? NSScreen.screens[0]).visibleFrame.insetBy(dx: 8, dy: 0)
         var place = switch dock.view.side {
         // The icons of a fan stand right above the icon of the folder, their names to the left.
         case .bottom: NSPoint(x: view == .fan ? icon.midX - size.width + 44 : icon.midX - size.width / 2, y: icon.maxY + 16)
@@ -103,6 +104,10 @@ private final class KeyPanel: NSPanel {
 
 struct FolderContent: View {
     let folder: URL, files: [URL], view: Choices.FolderView
+    /// How high it may become on this screen.
+    var room: CGFloat = 1000
+    /// How many things of this height fit, beside what is always there.
+    private func fits(_ height: CGFloat, beside other: CGFloat, atMost most: Int) -> Int { min(max(Int((room - other) / height), 1), most) }
     /// Nil opens the folder itself.
     let open: (URL?) -> Void
 
@@ -124,7 +129,7 @@ struct FolderContent: View {
 
     /// The first is at the bottom. The higher up, the further it leans to the right.
     private var fan: some View {
-        let shown = Array(files.prefix(9))
+        let shown = Array(files.prefix(fits(58, beside: 50, atMost: 9)))
         func lean(_ step: Int) -> CGFloat { CGFloat(step * step) * 0.55 }
         return VStack(alignment: .trailing, spacing: 6) {
             openFolder.padding(.horizontal, 12).padding(.vertical, 6).glassEffect(.regular, in: .capsule).offset(x: lean(shown.count))
@@ -143,7 +148,7 @@ struct FolderContent: View {
 
     private var grid: some View {
         let columns = min(max(Int(Double(files.count).squareRoot().rounded(.up)), 3), 7)
-        let rows = (files.count + columns - 1) / columns
+        let rows = (files.count + columns - 1) / columns, most = fits(110, beside: 85, atMost: 5)
         return VStack(spacing: 12) {
             Text(FileManager.default.displayName(atPath: folder.path)).font(.headline)
             if files.isEmpty { Text(text("Empty")).foregroundStyle(.secondary).frame(width: 280, height: 60) } else {
@@ -154,7 +159,7 @@ struct FolderContent: View {
                         }
                     }
                 }
-                .scrollIndicators(rows > 5 ? .automatic : .never).frame(width: CGFloat(columns) * 100 - 8, height: min(CGFloat(rows), 5) * 110 - 14)
+                .scrollIndicators(rows > most ? .automatic : .never).frame(width: CGFloat(columns) * 100 - 8, height: CGFloat(min(rows, most)) * 110 - 14)
             }
             openFolder
         }
@@ -169,7 +174,7 @@ struct FolderContent: View {
                     }
                 }
             }
-            .frame(height: min(CGFloat(max(files.count, 1)), 18) * 26)
+            .frame(height: CGFloat(min(max(files.count, 1), fits(26, beside: 60, atMost: 18))) * 26)
             Divider()
             openFolder.padding(8)
         }

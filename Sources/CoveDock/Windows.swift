@@ -13,7 +13,7 @@ final class Windows {
     private(set) var shrunk: [DockWindow] = []
     private(set) var pictures: [Int: NSImage] = [:]
     private var elements: [Int: AXUIElement] = [:]
-    private var observers: [pid_t: AXObserver] = [:]
+    private var observers: [pid_t: AXObserver] = [:], attempts: [pid_t: Int] = [:]
     private var scan: Task<Void, Never>?
     private typealias Number = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
     private nonisolated static let number = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_AXUIElementGetWindow").map { unsafeBitCast($0, to: Number.self) }
@@ -73,16 +73,20 @@ final class Windows {
     }
 
     private func observe(_ process: pid_t) {
-        guard observers[process] == nil else { return }
+        guard observers[process] == nil, attempts[process, default: 0] < 5 else { return }
         var observer: AXObserver?
         guard AXObserverCreate(process, { _, _, _, _ in MainActor.assumeIsolated { Windows.shared.update() } }, &observer) == .success, let observer else { return }
         let app = Self.application(process)
-        for name in ["AXWindowMiniaturized", "AXWindowDeminiaturized", "AXUIElementDestroyed"] { AXObserverAddNotification(observer, app, name as CFString, nil) }
+        for name in ["AXWindowMiniaturized", "AXWindowDeminiaturized", "AXUIElementDestroyed"] {
+            // An app that is still starting doesn't answer yet, so it is asked again later. One that hangs is not asked forever.
+            if AXObserverAddNotification(observer, app, name as CFString, nil) == .cannotComplete { attempts[process, default: 0] += 1; return }
+        }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
         observers[process] = observer
     }
 
     func forget(_ process: pid_t) {
+        attempts[process] = nil
         if let observer = observers.removeValue(forKey: process) { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes) }
         update()
     }
@@ -164,7 +168,7 @@ final class Windows {
     }
 
     func picture(of item: Item, largest: CGFloat) async -> CGImage? {
-        guard item.id != 0, Self.maySeePictures, let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false) else { return nil }
+        guard item.id > 0, Self.maySeePictures, let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false) else { return nil }
         return await Self.image(of: item.id, in: content, largest: largest)
     }
 
@@ -190,11 +194,12 @@ final class Windows {
         guard Self.isAllowed else { return [] }
         let element = Self.application(app.processIdentifier)
         let front = Self.value(element, "AXMainWindow")
-        return (Self.value(element, "AXWindows") as? [AXUIElement] ?? []).compactMap { window in
+        return (Self.value(element, "AXWindows") as? [AXUIElement] ?? []).enumerated().compactMap { index, window in
             guard let title = Self.value(window, "AXTitle") as? String, !title.isEmpty, Self.value(window, "AXSubrole") as? String == "AXStandardWindow" else { return nil }
             var id: CGWindowID = 0
             if let number = Self.number { _ = number(window, &id) }
-            return Item(id: Int(id), title: title, isShrunk: Self.value(window, "AXMinimized") as? Bool == true, isFront: app.isActive && front.map { CFEqual($0, window) } == true, element: window)
+            // Without a number of its own it gets one that no window has, so that two of them are not taken for the same.
+            return Item(id: id == 0 ? -1 - index : Int(id), title: title, isShrunk: Self.value(window, "AXMinimized") as? Bool == true, isFront: app.isActive && front.map { CFEqual($0, window) } == true, element: window)
         }
     }
 
