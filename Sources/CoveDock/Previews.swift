@@ -246,7 +246,7 @@ final class Previews {
                 endPeek()
                 let ghost = make(), view = NSView()
                 view.wantsLayer = true
-                view.layer?.contents = model.pictures[window.id] ?? NSWorkspace.shared.icon(forFile: app.path)
+                view.layer?.contents = model.pictures[window.id] ?? OpenApps.shared.icon(of: .app(app))
                 view.layer?.contentsGravity = .resizeAspect
                 ghost.contentView = view
                 ghost.ignoresMouseEvents = true
@@ -416,7 +416,7 @@ struct PreviewContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: model.app.path)).resizable().frame(width: 18, height: 18)
+                Image(nsImage: OpenApps.shared.icon(of: .app(model.app)) ?? NSImage()).resizable().frame(width: 18, height: 18)
                 Text(OpenApps.shared.name(of: .app(model.app))).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 if model.windows.count > 1 { Text("\(model.windows.count)").font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit() }
                 Spacer(minLength: 14)
@@ -537,7 +537,7 @@ private struct PreviewItem: View {
                 if let picture = model.pictures[window.id] {
                     Image(decorative: picture, scale: 2).resizable().interpolation(.high).scaledToFit().clipShape(.rect(cornerRadius: 6))
                 } else {
-                    Image(nsImage: NSWorkspace.shared.icon(forFile: model.app.path)).resizable().frame(width: 56, height: 56)
+                    Image(nsImage: OpenApps.shared.icon(of: .app(model.app)) ?? NSImage()).resizable().frame(width: 56, height: 56)
                 }
             }
             .frame(width: size.width, height: size.height)

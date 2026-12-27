@@ -152,3 +152,9 @@
 "Looks on GitHub once a day. A new version is loaded in the background and used after the next restart." = "每天检查一次 GitHub。新版本会在后台载入,并在下次重新启动后使用。";
 "Move Cove Dock to the Applications folder, so that it can update itself." = "请将 Cove Dock 移到“应用程序”文件夹,以便它自行更新。";
 "Restart to Update to %@" = "重新启动以更新到 %@";
+"Change Icon …" = "更改图标…";
+"Original Icon" = "原始图标";
+"Choose a picture, or another app to take its icon." = "选择一张图片,或选择另一个 App 以使用其图标。";
+"Beta" = "Beta";
+"Change the icons of apps" = "更改 App 图标";
+"Adds “Change Icon …” to Options in the menu of an app. The app itself stays as it is. Your icons are kept when you switch this off." = "在 App 菜单的“选项”中添加“更改图标…”。App 本身不会改变。关闭后,你的图标仍会保留。";

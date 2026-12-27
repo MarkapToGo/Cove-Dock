@@ -152,3 +152,9 @@
 "Looks on GitHub once a day. A new version is loaded in the background and used after the next restart." = "하루에 한 번 GitHub을 확인합니다. 새 버전은 백그라운드에서 불러오며 다음에 다시 시작한 후 사용됩니다.";
 "Move Cove Dock to the Applications folder, so that it can update itself." = "Cove Dock이 스스로 업데이트할 수 있도록 응용 프로그램 폴더로 옮기십시오.";
 "Restart to Update to %@" = "다시 시작하여 %@(으)로 업데이트";
+"Change Icon …" = "아이콘 변경…";
+"Original Icon" = "원래 아이콘";
+"Choose a picture, or another app to take its icon." = "이미지 또는 아이콘을 가져올 다른 앱을 선택하십시오.";
+"Beta" = "Beta";
+"Change the icons of apps" = "앱 아이콘 변경";
+"Adds “Change Icon …” to Options in the menu of an app. The app itself stays as it is. Your icons are kept when you switch this off." = "앱 메뉴의 옵션에 ‘아이콘 변경…’을 추가합니다. 앱 자체는 바뀌지 않습니다. 꺼도 선택한 아이콘은 보관됩니다.";

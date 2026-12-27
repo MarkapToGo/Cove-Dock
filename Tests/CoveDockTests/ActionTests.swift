@@ -75,6 +75,116 @@ import Testing
         for isDark in [false, true] { #expect(JavaIcon.draw(isDark: isDark).tiffRepresentation != nil) }
     }
 
+    /// A picture of one color, or with a see-through edge.
+    private func picture(_ name: String, _ color: NSColor, width: Int = 300, height: Int = 200, edge: CGFloat = 0, in folder: URL) throws -> URL {
+        let map = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: map)
+        color.setFill()
+        NSRect(x: 0, y: 0, width: width, height: height).insetBy(dx: edge, dy: edge).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        let file = folder.appending(path: name)
+        try #require(map.representation(using: .png, properties: [:])).write(to: file)
+        return file
+    }
+
+    @Test func anAppCanHaveAnotherIcon() async throws {
+        let work = FileManager.default.temporaryDirectory.appending(path: "cove-icons-\(UUID().uuidString)"), before = OwnIcons.shared.folder
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        defer { OwnIcons.shared.folder = before; UserDefaults.standard.removeObject(forKey: Choices.ownIconsKey); try? FileManager.default.removeItem(at: work) }
+        try await withChoices {
+            OwnIcons.shared.folder = work.appending(path: "Icons")
+            let app = DockApp(id: "com.apple.calculator", path: "/System/Applications/Calculator.app"), clock = DockApp(id: "com.apple.clock", path: "/System/Applications/Clock.app")
+            let red = try picture("red.png", .red, in: work)
+            @MainActor func menu() -> [String] { self.all(TileMenu.make(.app(app))).map(\.0) }
+            @MainActor func look(_ app: DockApp) -> Data? { OpenApps.shared.icon(of: .app(app))?.tiffRepresentation }
+            let change = text("Options") + "/" + text("Change Icon …"), original = text("Options") + "/" + text("Original Icon")
+            // A trial function, so nothing of it is there until it is switched on.
+            #expect(!menu().contains(change))
+            UserDefaults.standard.set(true, forKey: Choices.ownIconsKey)
+            #expect(menu().contains(change) && !menu().contains(original))
+
+            let plain = look(app), other = look(clock)
+            let drawn = OpenApps.shared.picture(of: .app(app), size: 64)
+            try OwnIcons.shared.set(red, for: app)
+            #expect(look(app) != plain && look(clock) == other && menu().contains(original))
+            #expect(OpenApps.shared.picture(of: .app(app), size: 64) !== drawn)
+            #expect(FileManager.default.fileExists(atPath: red.path))
+            // It is there again after a restart, also without the picture it came from.
+            let red2 = look(app)
+            try FileManager.default.removeItem(at: red)
+            OwnIcons.shared.folder = work.appending(path: "Icons")
+            #expect(look(app) == red2)
+
+            UserDefaults.standard.set(false, forKey: Choices.ownIconsKey)
+            #expect(look(app) == plain)
+            UserDefaults.standard.set(true, forKey: Choices.ownIconsKey)
+            #expect(look(app) == red2)
+            // No picture: nothing changes.
+            let broken = work.appending(path: "broken.png")
+            try Data("no picture".utf8).write(to: broken)
+            #expect(throws: (any Error).self) { try OwnIcons.shared.set(broken, for: app) }
+            #expect(look(app) == red2)
+            try choose(original, in: .app(app))
+            #expect(look(app) == plain && !menu().contains(original))
+            // The icon of another app.
+            try OwnIcons.shared.set(URL(filePath: "/System/Applications/Clock.app"), for: app)
+            #expect(look(app) != plain)
+        }
+    }
+
+    /// Many apps with several icons to choose from put the chosen one on their own file.
+    @Test func noticesAnAppThatChangesItsOwnFile() throws {
+        let work = FileManager.default.temporaryDirectory.appending(path: "cove-icons-\(UUID().uuidString)"), file = work.appending(path: "Thing.app")
+        try FileManager.default.createDirectory(at: file.appending(path: "Contents"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: work) }
+        let entry = DockEntry.app(DockApp(id: "test.thing", path: file.path)), before = OpenApps.shared.picture(of: entry, size: 64)
+        #expect(OpenApps.shared.picture(of: entry, size: 64) === before)
+        let red = try #require(NSImage(contentsOf: picture("red.png", .red, width: 256, height: 256, in: work)))
+        #expect(NSWorkspace.shared.setIcon(red, forFile: file.path))
+        #expect(OpenApps.shared.picture(of: entry, size: 64) !== before)
+    }
+
+    @Test func anotherIconGetsTheSizeOfTheOthers() throws {
+        let work = FileManager.default.temporaryDirectory.appending(path: "cove-icons-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: work) }
+        func made(_ file: URL) throws -> (Int, Int) -> CGFloat {
+            let map = try #require(OwnIcons.picture(from: file).flatMap(NSBitmapImageRep.init))
+            #expect(map.pixelsWide == 512 && map.pixelsHigh == 512)
+            return { map.colorAt(x: $0, y: $1)?.alphaComponent ?? -1 }
+        }
+        // A photo fills the shape of Apple's icons, with round corners.
+        let photo = try made(picture("a.png", .red, in: work))
+        #expect(photo(256, 256) > 0.99 && photo(256, 56) > 0.99 && photo(56, 256) > 0.99 && photo(30, 256) == 0 && photo(54, 54) == 0)
+        // With space around it, it is taken as it is.
+        let icon = try made(picture("b.png", .red, width: 200, height: 200, edge: 20, in: work))
+        #expect(icon(256, 256) > 0.99 && icon(60, 60) > 0.99 && icon(40, 256) == 0)
+    }
+
+    /// Every modpack runs as the same Java.
+    @Test func eachGameKeepsItsOwnChoice() async throws {
+        let work = FileManager.default.temporaryDirectory.appending(path: "cove-icons-\(UUID().uuidString)"), before = OwnIcons.shared.folder
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        defer { OwnIcons.shared.folder = before; UserDefaults.standard.removeObject(forKey: Choices.ownIconsKey); try? FileManager.default.removeItem(at: work) }
+        try await withChoices {
+            OwnIcons.shared.folder = work.appending(path: "Icons")
+            UserDefaults.standard.set(true, forKey: Choices.ownIconsKey)
+            func start(_ folder: String) throws -> Process {
+                let program = Process()
+                (program.executableURL, program.arguments, program.currentDirectoryURL) = (URL(filePath: "/bin/sleep"), ["20"], URL(filePath: folder))
+                try program.run()
+                return program
+            }
+            let games = [try start("/usr/lib"), try start("/usr/bin"), try start("/usr/lib")]
+            defer { for game in games { game.terminate() } }
+            let apps = games.map { DockApp(process: $0.processIdentifier, path: "/bin/sleep") }
+            try OwnIcons.shared.set(picture("c.png", .red, in: work), for: apps[0])
+            // The third one is the first game, started again.
+            #expect(apps.map { OwnIcons.shared.version(of: $0) != nil } == [true, false, true])
+        }
+    }
+
     /// The smallest choice under the pointer still makes a difference.
     @Test func magnificationIsNeverInvisible() async throws {
         try await withChoices {

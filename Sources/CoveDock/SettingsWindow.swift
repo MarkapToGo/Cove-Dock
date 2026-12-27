@@ -44,6 +44,7 @@ struct SettingsView: View {
     @AppStorage(Choices.drivesKey) private var drives = true
     @AppStorage(Choices.clickAgainKey) private var clickAgain = false
     @AppStorage(Choices.ownScreenKey) private var ownScreen = false
+    @AppStorage(Choices.ownIconsKey) private var ownIcons = false
     @StateObject private var system = SystemState()
 
     var body: some View {
@@ -95,6 +96,10 @@ struct SettingsView: View {
                     Text(text("Click the app in front to minimize its windows"))
                     Text(text("Another click brings them back. Needs “Control of other apps”."))
                 }
+                Toggle(isOn: $ownIcons) {
+                    HStack(spacing: 8) { Text(text("Change the icons of apps")); BetaMark() }
+                    Text(text("Adds “Change Icon …” to Options in the menu of an app. The app itself stays as it is. Your icons are kept when you switch this off."))
+                }
                 Toggle(isOn: Binding { system.hidesApple } set: { AppleDockKeeper.isWanted = $0; system.refresh(); Choices.changed() }) {
                     Text(text("Hide Apple’s Dock"))
                     Text(text("It comes back by itself when this Dock is closed or crashes. If it ever stays away, press ⌥⌘D."))
@@ -121,6 +126,7 @@ struct SettingsView: View {
         .onChange(of: [tile, largest]) { Choices.changed() }
         .onChange(of: [grows, intoApp, hides, jumps, dots, recent, everyScreen, menuIcon]) { Choices.changed() }
         .onChange(of: side) { Choices.changed() }
+        .onChange(of: ownIcons) { NotificationCenter.default.post(name: .dockChanged, object: nil) }
         .onChange(of: drives) { if !drives { Choices.hiddenDrives = [] }; Choices.changed() }
         .onAppear { system.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in system.refresh() }

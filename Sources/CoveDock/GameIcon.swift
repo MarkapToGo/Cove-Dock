@@ -5,6 +5,7 @@ import AppKit
 @MainActor final class GameIcons {
     static let shared = GameIcons()
     private var found: [pid_t: (ticket: UUID, icon: NSImage?)] = [:]
+    private var folders: [pid_t: String] = [:]
 
     /// Nothing until the files were read, which happens beside the Dock: a slow drive or a question of macOS must not hold it up.
     func icon(of process: pid_t) -> NSImage? {
@@ -20,7 +21,18 @@ import AppKit
         return nil
     }
 
-    func forget(_ process: pid_t) { found[process] = nil }
+    func forget(_ process: pid_t) {
+        found[process] = nil
+        folders[process] = nil
+    }
+
+    /// Where the program runs, which tells games apart.
+    func folder(of process: pid_t) -> String? {
+        if let known = folders[process] { return known }
+        let folder = Self.start(of: process).map { URL(filePath: $0.folder).standardizedFileURL.path }
+        folders[process] = folder
+        return folder
+    }
 
     // MARK: How the game was started
 

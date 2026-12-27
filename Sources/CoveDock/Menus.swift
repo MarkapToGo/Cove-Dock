@@ -81,7 +81,7 @@ enum TileMenu {
                 if isKept { Choices.kept.removeAll { $0.id == app.id } } else { Choices.kept.append(app) }
             },
             actionItem(text("Open at Login"), isOn: LoginItems.shared.contains(app)) { LoginItems.shared.toggle(app) },
-        ]) + [actionItem(text("Show in Cove")) { DockActions.reveal(.app(app)) }] + (desktops.isEmpty ? [] : [.separator()] + desktops)))
+        ]) + [actionItem(text("Show in Cove")) { DockActions.reveal(.app(app)) }] + icons(app) + (desktops.isEmpty ? [] : [.separator()] + desktops)))
         menu.addItem(.separator())
         guard let running else { return menu.addItem(actionItem(text("Open")) { OpenApps.shared.click(.app(app)) }) }
         menu.addItem(actionItem(text("Show All Windows")) { DockActions.showWindows(of: running) })
@@ -89,6 +89,12 @@ enum TileMenu {
         menu.addItem(option(actionItem(text("Hide Others")) { DockActions.hideOthers(app) }))
         menu.addItem(actionItem(text("Quit")) { running.terminate() })
         menu.addItem(option(actionItem(text("Force Quit")) { DockActions.forceQuit(running, OpenApps.shared.name(of: .app(app))) }))
+    }
+
+    private static func icons(_ app: DockApp) -> [NSMenuItem] {
+        guard OwnIcons.isOn else { return [] }
+        let change = actionItem(text("Change Icon …")) { OwnIcons.shared.choose(for: app) }
+        return [.separator(), change] + (OwnIcons.shared.version(of: app) == nil ? [] : [actionItem(text("Original Icon")) { OwnIcons.shared.remove(for: app) }])
     }
 
     private static func fill(_ menu: NSMenu, folder path: String) {

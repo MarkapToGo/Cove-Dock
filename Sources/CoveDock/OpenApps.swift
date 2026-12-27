@@ -193,14 +193,16 @@ final class OpenApps: NSObject {
             return "\(file[.systemFileNumber] ?? "") \((file[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)"
         }
         switch entry {
-        case .app(let app): return (app.process == nil ? app.path : app.id, app.id == CalendarIcon.id ? "\(Calendar.current.startOfDay(for: .now))" : changed(app.path))
+        case .app(let app):
+            let own = OwnIcons.shared.version(of: app).map { " own \($0)" } ?? ""
+            return (app.process == nil ? app.path : app.id, (app.id == CalendarIcon.id ? "\(Calendar.current.startOfDay(for: .now))" : changed(app.path)) + own)
         // The date of a folder changes with every file in it, its icon does not.
         case .folder(let path):
             let look = Choices.look(of: path) == .stack ? "stack \(FolderStacks.shared.stack(of: path).version)" : ""
             return (path, FileManager.default.fileExists(atPath: path) ? look : "missing")
         // Another drive can have the same name later.
         case .drive(let path): return (path, Drives.shared.all.first { $0.path == path }?.id ?? "missing")
-        case .window(let window): return ("small " + window.app.path, changed(window.app.path))
+        case .window(let window): return version(of: .app(window.app)).map { ("small " + $0.key, $0.version) }
         case .trash: return ("trash", "\(TrashWatch.isFull)")
         case .separator: return nil
         }
@@ -214,6 +216,7 @@ final class OpenApps: NSObject {
     func icon(of entry: DockEntry) -> NSImage? {
         switch entry {
         case .app(let app):
+            if let own = OwnIcons.shared.icon(of: app) { return own }
             // A program without a package can have set an icon itself.
             if app.process != nil, !app.path.hasSuffix(".app"), let icon = running(app)?.icon {
                 guard JavaIcon.isWanted(for: app.path, icon: icon) else { return icon }
@@ -224,7 +227,7 @@ final class OpenApps: NSObject {
             return app.id == CalendarIcon.id ? CalendarIcon.draw(on: icon(app.path)) : icon(app.path)
         case .folder(let path): return (Choices.look(of: path) == .stack ? FolderStacks.shared.stack(of: path).picture : nil) ?? icon(path)
         case .drive(let path): return icon(path)
-        case .window(let window): return icon(window.app.path)
+        case .window(let window): return self.icon(of: .app(window.app))
         case .trash:
             // Its look follows the look of the icons, not that of the windows, as in Apple's Dock.
             let isDark = Self.iconsAreDark

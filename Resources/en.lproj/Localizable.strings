@@ -152,3 +152,9 @@
 "Looks on GitHub once a day. A new version is loaded in the background and used after the next restart." = "Looks on GitHub once a day. A new version is loaded in the background and used after the next restart.";
 "Move Cove Dock to the Applications folder, so that it can update itself." = "Move Cove Dock to the Applications folder, so that it can update itself.";
 "Restart to Update to %@" = "Restart to Update to %@";
+"Change Icon …" = "Change Icon …";
+"Original Icon" = "Original Icon";
+"Choose a picture, or another app to take its icon." = "Choose a picture, or another app to take its icon.";
+"Beta" = "Beta";
+"Change the icons of apps" = "Change the icons of apps";
+"Adds “Change Icon …” to Options in the menu of an app. The app itself stays as it is. Your icons are kept when you switch this off." = "Adds “Change Icon …” to Options in the menu of an app. The app itself stays as it is. Your icons are kept when you switch this off.";

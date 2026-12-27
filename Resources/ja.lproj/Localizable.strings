@@ -152,3 +152,9 @@
 "Looks on GitHub once a day. A new version is loaded in the background and used after the next restart." = "1日1回GitHubを確認します。新しいバージョンはバックグラウンドで読み込まれ、次の再起動後に使われます。";
 "Move Cove Dock to the Applications folder, so that it can update itself." = "自動でアップデートできるよう、Cove Dockを「アプリケーション」フォルダに移動してください。";
 "Restart to Update to %@" = "再起動して%@にアップデート";
+"Change Icon …" = "アイコンを変更…";
+"Original Icon" = "元のアイコン";
+"Choose a picture, or another app to take its icon." = "画像、またはアイコンを使いたいほかのアプリを選択してください。";
+"Beta" = "Beta";
+"Change the icons of apps" = "アプリのアイコンを変更";
+"Adds “Change Icon …” to Options in the menu of an app. The app itself stays as it is. Your icons are kept when you switch this off." = "アプリのメニューの“オプション”に“アイコンを変更…”を追加します。アプリ自体は変わりません。オフにしてもアイコンは保存されたままです。";

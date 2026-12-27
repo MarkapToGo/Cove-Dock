@@ -152,3 +152,9 @@
 "Looks on GitHub once a day. A new version is loaded in the background and used after the next restart." = "Consulta o GitHub uma vez por dia. A nova versão é carregada em segundo plano e usada após o próximo reinício.";
 "Move Cove Dock to the Applications folder, so that it can update itself." = "Mova o Cove Dock para a pasta Aplicativos para que ele possa se atualizar.";
 "Restart to Update to %@" = "Reiniciar para atualizar para %@";
+"Change Icon …" = "Alterar Ícone…";
+"Original Icon" = "Ícone Original";
+"Choose a picture, or another app to take its icon." = "Escolha uma imagem ou outro app para usar o ícone dele.";
+"Beta" = "Beta";
+"Change the icons of apps" = "Alterar os ícones dos apps";
+"Adds “Change Icon …” to Options in the menu of an app. The app itself stays as it is. Your icons are kept when you switch this off." = "Adiciona “Alterar Ícone…” a Opções no menu de um app. O app em si não é alterado. Seus ícones são mantidos ao desativar.";

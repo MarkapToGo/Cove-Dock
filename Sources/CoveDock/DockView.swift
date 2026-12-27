@@ -259,7 +259,7 @@ final class DockView: NSView {
     }
 
     private func drawHands(_ tile: Tile) {
-        guard let isDark = ClockIcon.isDark else {
+        guard let isDark = ClockIcon.isDark, tile.entry.app.flatMap(OwnIcons.shared.version) == nil else {
             tile.hands?.layer.removeFromSuperlayer()
             tile.hands = nil
             return
