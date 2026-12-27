@@ -1,0 +1,36 @@
+name: Retry
+
+# GitHub sometimes has no free Mac and gives up on a build before it starts. This starts such a build again.
+# A build that really failed, for example in a test, stays failed.
+on:
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.event == 'push' && github.event.workflow_run.run_attempt < 10 &&
+      contains(fromJSON('["failure", "cancelled"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: write
+      checks: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+    steps:
+      - name: Start again if no machine was free
+        run: |
+          jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN/jobs" --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .id')
+          [ -n "$jobs" ] || { echo "No job to start again"; exit 0; }
+          for job in $jobs; do
+            gh api "repos/$GH_REPO/check-runs/$job/annotations" --jq '.[].message' | grep -q "not acquired by Runner" ||
+              { echo "Job $job ended for another reason, so it stays as it is"; exit 0; }
+          done
+          sleep 300
+          gh run rerun "$RUN" --failed
