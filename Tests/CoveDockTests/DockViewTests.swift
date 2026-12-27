@@ -437,6 +437,24 @@ import Testing
     }
 
     /// The first file covers most of the stack, the others show above it.
+    /// Free height and width above the Dock: a small MacBook, a normal screen, a portrait one and a 6K one.
+    @Test(arguments: [(1024.0, 560.0), (1440, 780), (1080, 1800), (6016, 3200), (800, 420)]) func previewsAndFoldersFitOnEveryScreen(width: Double, height: Double) {
+        var random = Numbers(state: 77)
+        for count in [1, 2, 5, 9, 17, 60] {
+            for picture in [0.0, 80, 130, 240] {
+                let model = PreviewModel(app: DockApp(id: "a", path: "/"), height: picture, room: width - 60, tall: height)
+                model.set((1...count).map { (Windows.Item(id: $0, title: String(repeating: "Window ", count: .random(in: 1...30, using: &random)), isShrunk: false, isFront: false, element: nil, frame: CGRect(x: 0, y: 0, width: .random(in: 40...5000, using: &random), height: .random(in: 30...3000, using: &random))), nil) })
+                let size = NSHostingView(rootView: PreviewContent(model: model)).fittingSize
+                #expect(size.width <= width && size.height <= height, "\(count) windows, pictures \(picture): \(size)")
+            }
+            for view in [Choices.FolderView.fan, .grid, .list] {
+                let files = (0..<count).map { URL(filePath: "/tmp/" + String(repeating: "long name ", count: $0 % 12 + 1) + "\($0).txt") }
+                let size = NSHostingView(rootView: FolderContent(folder: URL(filePath: "/tmp"), files: files, view: view, room: height) { _ in }).fittingSize
+                #expect(size.width <= width && size.height <= height, "\(count) files, \(view): \(size)")
+            }
+        }
+    }
+
     @Test func aFolderIsTheSameWithAndWithoutSlash() {
         let before = Choices.folders
         defer { Choices.folders = before }
