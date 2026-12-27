@@ -146,6 +146,70 @@ import Testing
         try NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])?.write(to: URL(filePath: folder + "/calendar.png"))
     }
 
+    @Test func theHandsOfTheClockPointToTheTime() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Europe/Berlin"))
+        func turns(_ hour: Int, _ minute: Int, _ second: Int) throws -> [Double] {
+            ClockIcon.turns(at: try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 27, hour: hour, minute: minute, second: second))), in: calendar)
+        }
+        #expect(try turns(0, 0, 0) == [0, 0, 0] && turns(12, 0, 0) == [0, 0, 0])
+        #expect(try turns(15, 0, 0) == [0.25, 0, 0] && turns(6, 30, 0) == [6.5 / 12, 0.5, 0])
+        #expect(try turns(9, 0, 45) == [(9 + 0.75 / 60) / 12, 0.75 / 60, 0.75])
+        // A full turn later it is the same picture, and the hands never point beyond 12.
+        for hour in 0..<24 { #expect(try turns(hour, 59, 59).allSatisfy { $0 >= 0 && $0 < 1 }) }
+    }
+
+    @Test func theClockRunsOnlyWhileItIsSeen() async throws {
+        let (view, window) = make()
+        defer { view.stop(); window.contentView = nil }
+        let clock = DockEntry.app(DockApp(id: ClockIcon.id, path: "/System/Applications/Clock.app"))
+        let mail = DockEntry.app(DockApp(id: "com.apple.mail", path: "/System/Applications/Mail.app"))
+        view.isCalm = true
+        func shows(_ entries: [DockEntry]) async throws { view.show(entries); run(view, 1); try await Task.sleep(for: .milliseconds(500)) }
+        view.isShown = true
+        try await shows([mail])
+        #expect(!view.isTicking, "no clock, nothing to do")
+        try await shows([mail, clock])
+        #expect(view.isTicking)
+        let before = view.clockHands
+        try await Task.sleep(for: .milliseconds(1200))
+        #expect(before.count == 3 && view.clockHands != before, "it goes on by itself")
+        view.isShown = false
+        #expect(!view.isTicking)
+        view.isShown = true
+        #expect(view.isTicking)
+        try await shows([mail])
+        try await Task.sleep(for: .milliseconds(1100))
+        #expect(!view.isTicking && view.clockHands.isEmpty, "gone with its icon")
+        try await shows([clock])
+        view.stop()
+        #expect(!view.isTicking)
+    }
+
+    @Test func theClockHasAnEmptyFace() throws {
+        let icon = NSWorkspace.shared.icon(forFile: "/System/Applications/Clock.app")
+        for isDark in [false, true] {
+            let face = try #require(ClockIcon.face(on: icon, isDark: isDark))
+            let picture = NSBitmapImageRep(cgImage: try #require(face.cgImage(forProposedRect: nil, context: nil, hints: nil))), side = CGFloat(picture.pixelsWide)
+            // In the middle, where the painted hands meet, there is only the sheet now.
+            let middle = try #require(picture.colorAt(x: Int(side / 2), y: Int(side / 2))?.usingColorSpace(.sRGB))
+            #expect(isDark ? middle.brightnessComponent < 0.3 : middle.brightnessComponent > 0.9)
+            #expect(middle.saturationComponent < 0.1)
+            #expect(picture.colorAt(x: 2, y: 2)?.alphaComponent == 0, "nothing outside of the icon")
+            guard let folder = ProcessInfo.processInfo.environment["DOCK_PICTURE"] else { continue }
+            let clock = ClockIcon.Hands(), layer = CALayer(), size = 256
+            clock.isDark = isDark
+            layer.frame = CGRect(x: 0, y: 0, width: size, height: size)
+            layer.contents = face.cgImage(forProposedRect: nil, context: nil, hints: nil)
+            layer.addSublayer(clock.layer)
+            clock.place(in: layer.bounds.size)
+            clock.show(Calendar.current.date(bySettingHour: 10, minute: 9, second: 30, of: .now)!)
+            let context = try #require(CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            layer.render(in: context)
+            try NSBitmapImageRep(cgImage: try #require(context.makeImage())).representation(using: .png, properties: [:])?.write(to: URL(filePath: folder + "/clock-\(isDark ? "dark" : "light").png"))
+        }
+    }
+
     @Test func namesCannotBreakOutOfAScript() {
         #expect(LoginItems.quoted("/A \"b\" \\ c.app") == "\"/A \\\"b\\\" \\\\ c.app\"")
     }
@@ -352,7 +416,7 @@ import Testing
         let side = DockSide.allCases[seed % 3], (view, window) = make(grows: seed % 2 == 0, side: side), board = NSPasteboard(name: .init("CoveDockTest.\(UUID().uuidString)"))
         defer { board.releaseGlobally() }
         // Menus wait for an answer, so nothing here holds an icon long enough for one.
-        let all = entries, more: [DockEntry] = ["Chess", "Books", "Clock", "Stocks"].map { .app(DockApp(id: "test.\($0)", path: "/System/Applications/\($0).app")) } + [.folder("/usr"), .folder("/etc/hosts"), .folder("/not/there")]
+        let all = entries, more: [DockEntry] = ["Chess", "Books", "Clock", "Stocks"].map { .app(DockApp(id: $0 == "Clock" ? ClockIcon.id : "test.\($0)", path: "/System/Applications/\($0).app")) } + [.folder("/usr"), .folder("/etc/hosts"), .folder("/not/there")]
         var now = all
         view.onChange = { _, new, _ in now = new }
         func point() -> NSPoint { NSPoint(x: .random(in: -20...view.bounds.width + 20, using: &random), y: .random(in: -20...view.bounds.height + 20, using: &random)) }

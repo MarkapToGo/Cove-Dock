@@ -194,18 +194,23 @@ final class OpenApps: NSObject {
         }
     }
 
+    private static var theme: String { UserDefaults.standard.string(forKey: "AppleIconAppearanceTheme") ?? "" }
+    static var iconsAreDark: Bool { theme.hasSuffix("Dark") || theme.hasSuffix("Automatic") && NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+    /// Neither clear nor tinted nor anything new.
+    static var iconsAreColored: Bool { theme.isEmpty || theme.hasPrefix("Regular") }
+
     func icon(of entry: DockEntry) -> NSImage? {
         switch entry {
         case .app(let app):
             // A program without a package can have set an icon itself.
             if app.process != nil, !app.path.hasSuffix(".app"), let icon = running(app)?.icon { return icon }
+            if app.id == ClockIcon.id, let isDark = ClockIcon.isDark, let face = ClockIcon.face(on: icon(app.path), isDark: isDark) { return face }
             return app.id == CalendarIcon.id ? CalendarIcon.draw(on: icon(app.path)) : icon(app.path)
         case .folder(let path): return (Choices.look(of: path) == .stack ? FolderStacks.shared.stack(of: path).picture : nil) ?? icon(path)
         case .window(let window): return icon(window.app.path)
         case .trash:
             // Its look follows the look of the icons, not that of the windows, as in Apple's Dock.
-            let theme = UserDefaults.standard.string(forKey: "AppleIconAppearanceTheme") ?? ""
-            let isDark = theme.hasSuffix("Dark") || theme.hasSuffix("Automatic") && NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            let isDark = Self.iconsAreDark
             guard let icon = NSImage(named: TrashWatch.isFull ? NSImage.trashFullName : NSImage.trashEmptyName) else { return nil }
             let size = NSSize(width: 256, height: 256), picture = NSImage(size: size)
             NSAppearance(named: isDark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {

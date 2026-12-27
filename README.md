@@ -60,10 +60,13 @@ Its movements were filmed and its colors measured next to Apple's Dock, in light
 | No Finder icon | – | ✓ |
 | Processor while you move over it | 2.3 % | 1.9 % |
 | Processor at rest | 0.02 % | 0.08 % |
+| Memory at rest | 33 MB | 31 MB |
 | "Assign To" a desktop | ✓ | ✓ |
 | Progress of downloads on their folder | ✓ | ✓ |
 | Keyboard control with ⌃F3 | ✓ | ✓ |
 | Handoff from an iPhone | ✓ | – |
+
+Memory counts the small helper that each of them has. Apple's Dock keeps running hidden behind Cove Dock, so the 31 MB come on top. With Clock in the Dock it is 4 MB more.
 
 An open preview needs about 1 % of the processor, and nothing once it is closed. All numbers come from one Mac with Apple silicon and macOS 27.
 
@@ -75,7 +78,7 @@ An open preview needs about 1 % of the processor, and nothing once it is closed.
 - ⌃F3 opens Cove Dock while Apple's Dock is hidden. Otherwise it belongs to Apple's.
 - The bar shows downloads of apps that tell macOS about them.
 - "Assign To" works while Cove Dock runs. It moves an app a moment after it has started.
-- Icons that apps draw live stay still, except the date of Calendar.
+- Clock shows the time and Calendar the date. Other icons that apps draw live stay still, because apps give them only to Apple's Dock.
 - If the Dock is always visible, zoomed windows go behind it: macOS keeps space only for its own Dock.
 
 </details>

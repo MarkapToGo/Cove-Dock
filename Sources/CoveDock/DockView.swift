@@ -18,6 +18,8 @@ final class DockView: NSView {
         var presence: CGFloat = 1, isLeaving = false, offset: CGFloat = 0
         /// The picture of a shrunk window.
         var picture: NSImage?
+        /// The time on Clock.
+        var hands: ClockIcon.Hands?
         init(_ entry: DockEntry) { self.entry = entry }
         var layers: [CALayer] { [icon, dot, badge, bar] }
     }
@@ -70,6 +72,7 @@ final class DockView: NSView {
         didSet {
             guard isShown != oldValue else { return }
             trail = isShown ? nil : pointer
+            runClock()
             move()
         }
     }
@@ -252,7 +255,44 @@ final class DockView: NSView {
     private func drawIcon(_ tile: Tile) {
         if case .window = tile.entry, tile.picture != nil { return }
         tile.icon.contents = OpenApps.shared.picture(of: tile.entry, size: max(chosen.largest, 64))
+        if tile.entry.app?.id == ClockIcon.id { drawHands(tile) }
     }
+
+    private func drawHands(_ tile: Tile) {
+        guard let isDark = ClockIcon.isDark else {
+            tile.hands?.layer.removeFromSuperlayer()
+            tile.hands = nil
+            return
+        }
+        let hands = tile.hands ?? ClockIcon.Hands()
+        hands.isDark = isDark
+        guard tile.hands == nil else { return }
+        tile.hands = hands
+        tile.icon.addSublayer(hands.layer)
+        hands.show(.now)
+        // The tile is not in the Dock yet.
+        Task { [weak self] in self?.runClock() }
+    }
+
+    /// Once a second, and only while there is a clock to be seen.
+    private func runClock() {
+        ticking?.invalidate()
+        ticking = nil
+        let clocks = tiles.compactMap(\.hands)
+        guard isShown, !isClosed, !clocks.isEmpty else { return }
+        let now = Date.now
+        for hands in clocks { hands.show(now) }
+        // A little after the full second, so that it is never still the one before.
+        let next = Timer(timeInterval: 1.01 - now.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1), repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.runClock() }
+        }
+        next.tolerance = 0.03
+        RunLoop.main.add(next, forMode: .common)
+        ticking = next
+    }
+    private var ticking: Timer?
+    var isTicking: Bool { ticking != nil }
+    var clockHands: [CGAffineTransform] { tiles.compactMap(\.hands).flatMap(\.turned) }
 
     /// At midnight Calendar gets a new date.
     func newDay() { for tile in tiles where tile.entry.app?.id == CalendarIcon.id { drawIcon(tile) } }
@@ -289,6 +329,7 @@ final class DockView: NSView {
         link = nil
         holding?.cancel()
         springing?.cancel()
+        runClock()
     }
     private var isClosed = false
 
@@ -394,6 +435,7 @@ final class DockView: NSView {
             let isDark = tile === dropTile || tile === menuTile || { if case .press(let pressed, _) = grip { pressed === tile } else { false } }()
             tile.icon.opacity = tile === guest ? 0.4 : isDark ? 0.6 : 1
             tile.icon.zPosition = { if case .move(let moved, _) = grip { moved === tile } else { false } }() ? 5 : 0
+            tile.hands?.place(in: frame.size)
             tile.corner.frame = NSRect(x: frame.width * 0.62, y: 0, width: frame.width * 0.38, height: frame.width * 0.38)
             let dot = layout.dot
             tile.dot.frame = rect(middle: middle, away: bottom + 4, length: dot, height: dot)
