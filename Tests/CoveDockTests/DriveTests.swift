@@ -11,6 +11,27 @@ import Testing
         #expect(Drives.others("/Volumes/C", in: all).isEmpty)
         #expect(Drives.others("/Volumes/Server", in: all).isEmpty, "two servers are not the same disk")
         #expect(Drives.others("/Volumes/Gone", in: all).isEmpty)
+        #expect(Drives.once(["/Volumes/A", "/Volumes/B", "/Volumes/C", "/Volumes/Server", "/Volumes/Gone"], in: all) == ["/Volumes/A", "/Volumes/C", "/Volumes/Server", "/Volumes/Gone"], "each disk once")
+    }
+
+    /// Busy is something else than without windows.
+    @Test func windowsOfABusyAppStay() {
+        let busy = DockApp(id: "busy", path: "/busy.app"), other = DockApp(id: "other", path: "/other.app")
+        func window(_ app: DockApp, _ id: Int) -> DockWindow { DockWindow(app: app, id: id, title: "\(id)") }
+        let known = [window(busy, 1), window(other, 2), window(busy, 3)]
+        #expect(DockWindow.following(known, now: Windows.keeping(known, of: [busy], beside: [window(other, 4)])).map(\.id) == [1, 3, 4])
+        #expect(Windows.keeping(known, of: [], beside: [window(other, 2)]).map(\.id) == [2])
+        #expect(Windows.keeping(known, of: [busy], beside: [window(busy, 1)]).map(\.id) == [1, 3], "none twice")
+        #expect([0, 5, 20, 500].map(Windows.pause) == [1, 5, 20, 60], "asked less and less often, but never given up")
+    }
+
+    @Test func desktopsAlsoForAppsThatWereOpenBefore() throws {
+        let app = try #require(NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier != nil }), id = try #require(app.bundleIdentifier), kept = UserDefaults.standard.object(forKey: "Desktops")
+        defer { UserDefaults.standard.set(kept, forKey: "Desktops") }
+        UserDefaults.standard.set([String: String](), forKey: "Desktops")
+        #expect(Desktops.waiting(NSWorkspace.shared.runningApplications).isEmpty)
+        UserDefaults.standard.set([id: "every"], forKey: "Desktops")
+        #expect(Set(Desktops.waiting(NSWorkspace.shared.runningApplications).map(\.bundleIdentifier)) == [id])
     }
 
     @Test func aDriveHasAMenuAndTakesFiles() {

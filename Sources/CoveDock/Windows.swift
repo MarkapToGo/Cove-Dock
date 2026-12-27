@@ -13,8 +13,10 @@ final class Windows {
     private(set) var shrunk: [DockWindow] = []
     private(set) var pictures: [Int: NSImage] = [:]
     private var elements: [Int: AXUIElement] = [:]
-    private var observers: [pid_t: AXObserver] = [:], attempts: [pid_t: Int] = [:]
-    private var scan: Task<Void, Never>?
+    private var observers: [pid_t: AXObserver] = [:]
+    /// Apps that gave no answer, and since when. They are asked again, less and less often.
+    private var silent: [pid_t: Date] = [:]
+    private var scan: Task<Void, Never>?, again: Task<Void, Never>?
     private typealias Number = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
     private nonisolated static let number = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_AXUIElementGetWindow").map { unsafeBitCast($0, to: Number.self) }
 
@@ -40,17 +42,24 @@ final class Windows {
     func update() {
         guard Self.isAllowed else { return }
         scan?.cancel()
+        again?.cancel()
         scan = Task {
             try? await Task.sleep(for: .milliseconds(120))
             if Task.isCancelled { return }
             let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && !$0.isTerminated }
-            for app in apps { observe(app.processIdentifier) }
             let ask = OpenApps.identify(apps.map { ($0.bundleIdentifier, ($0.bundleURL ?? $0.executableURL)?.path(percentEncoded: false) ?? "", $0.processIdentifier) }).map { ($0.1, $0.0) }
-            let found = await Self.find(ask)
+            let answers = await Self.find(ask)
             if Task.isCancelled { return }
-            let new = found.map(\.0)
+            // Only those that just answered, so this can't hold up the Dock.
+            var isNew = false, quiet = Set(answers.filter { $0.windows == nil }.map(\.process))
+            for answer in answers where answer.windows != nil && observers[answer.process] == nil {
+                if observe(answer.process) { isNew = true } else { quiet.insert(answer.process) }
+            }
+            silent = Dictionary(uniqueKeysWithValues: quiet.map { ($0, silent[$0] ?? .now) })
+            defer { if !Task.isCancelled { lookAgain(isNew) } }
+            let found = answers.flatMap { $0.windows ?? [] }, new = Self.keeping(shrunk, of: Set(answers.filter { $0.windows == nil }.map(\.app)), beside: found.map(\.0))
             let next = DockWindow.following(shrunk, now: new), added = new.filter { !shrunk.contains($0) }
-            elements = Dictionary(found.map { ($0.0.id, $0.1.element) }) { first, _ in first }
+            elements = Dictionary(found.map { ($0.0.id, $0.1.element) } + new.compactMap { window in elements[window.id].map { (window.id, $0) } }) { first, _ in first }
             // Two windows are the same if only the title is different, so that is compared as well.
             guard next != shrunk || next.map(\.title) != shrunk.map(\.title) else { return }
             shrunk = next
@@ -60,34 +69,66 @@ final class Windows {
         }
     }
 
-    private nonisolated struct Found: @unchecked Sendable { var element: AXUIElement }
-
-    @concurrent private nonisolated static func find(_ apps: [(pid_t, DockApp)]) async -> [(DockWindow, Found)] {
-        apps.flatMap { process, app -> [(DockWindow, Found)] in
-            (value(application(process), "AXWindows") as? [AXUIElement] ?? []).compactMap { window in
-                guard value(window, "AXMinimized") as? Bool == true else { return nil }
-                var id: CGWindowID = 0
-                guard let number, number(window, &id) == .success else { return nil }
-                return (DockWindow(app: app, id: Int(id), title: value(window, "AXTitle") as? String ?? ""), Found(element: window))
-            }
+    /// A window can have been shrunk just before its app was watched. And who gave no answer may have one later.
+    private func lookAgain(_ isSoon: Bool) {
+        guard isSoon || !silent.isEmpty else { return }
+        let pause = isSoon ? 0 : silent.values.map { Self.pause(after: -$0.timeIntervalSinceNow) }.min() ?? 0
+        again = Task {
+            try? await Task.sleep(for: .seconds(pause))
+            if !Task.isCancelled { update() }
         }
     }
 
-    private func observe(_ process: pid_t) {
-        guard observers[process] == nil, attempts[process, default: 0] < 5 else { return }
+    /// An app that is still starting answers soon. One that hangs is not asked all the time.
+    static func pause(after waited: TimeInterval) -> TimeInterval { min(max(waited, 1), 60) }
+
+    /// An app that is busy still has the windows it had. No answer doesn't mean that there are none.
+    static func keeping(_ known: [DockWindow], of silent: Set<DockApp>, beside found: [DockWindow]) -> [DockWindow] {
+        found + known.filter { silent.contains($0.app) && !found.contains($0) }
+    }
+
+    private nonisolated struct Found: @unchecked Sendable { var element: AXUIElement }
+    /// No windows at all is an answer, nil is none.
+    private nonisolated struct Answer: Sendable { var process: pid_t, app: DockApp, windows: [(DockWindow, Found)]? = nil }
+
+    private nonisolated static func ask(_ element: AXUIElement, _ name: String) -> (value: CFTypeRef?, isSilent: Bool) {
+        var value: CFTypeRef?
+        let result = AXUIElementCopyAttributeValue(element, name as CFString, &value)
+        return (result == .success ? value : nil, result == .cannotComplete)
+    }
+
+    @concurrent private nonisolated static func find(_ apps: [(pid_t, DockApp)]) async -> [Answer] {
+        apps.map { process, app in
+            let all = ask(application(process), "AXWindows")
+            guard !all.isSilent else { return Answer(process: process, app: app) }
+            var windows: [(DockWindow, Found)] = []
+            for window in all.value as? [AXUIElement] ?? [] {
+                let state = ask(window, "AXMinimized")
+                // Each further question would wait as long again.
+                if state.isSilent { return Answer(process: process, app: app) }
+                var id: CGWindowID = 0
+                guard state.value as? Bool == true, let number, number(window, &id) == .success else { continue }
+                windows.append((DockWindow(app: app, id: Int(id), title: value(window, "AXTitle") as? String ?? ""), Found(element: window)))
+            }
+            return Answer(process: process, app: app, windows: windows)
+        }
+    }
+
+    /// False if the app gave no answer.
+    private func observe(_ process: pid_t) -> Bool {
         var observer: AXObserver?
-        guard AXObserverCreate(process, { _, _, _, _ in MainActor.assumeIsolated { Windows.shared.update() } }, &observer) == .success, let observer else { return }
+        guard AXObserverCreate(process, { _, _, _, _ in MainActor.assumeIsolated { Windows.shared.update() } }, &observer) == .success, let observer else { return false }
         let app = Self.application(process)
         for name in ["AXWindowMiniaturized", "AXWindowDeminiaturized", "AXUIElementDestroyed"] {
-            // An app that is still starting doesn't answer yet, so it is asked again later. One that hangs is not asked forever.
-            if AXObserverAddNotification(observer, app, name as CFString, nil) == .cannotComplete { attempts[process, default: 0] += 1; return }
+            if AXObserverAddNotification(observer, app, name as CFString, nil) == .cannotComplete { return false }
         }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
         observers[process] = observer
+        return true
     }
 
     func forget(_ process: pid_t) {
-        attempts[process] = nil
+        silent[process] = nil
         putAway[process] = nil
         if let observer = observers.removeValue(forKey: process) { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes) }
         update()

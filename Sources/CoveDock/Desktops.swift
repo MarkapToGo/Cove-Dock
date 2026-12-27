@@ -46,6 +46,9 @@ enum Desktops {
         if let running = OpenApps.shared.running(app) { apply(goal, to: running.processIdentifier) }
     }
 
+    /// Those that were open before this Dock and have a desktop of their own.
+    static func waiting(_ apps: [NSRunningApplication]) -> [NSRunningApplication] { apps.filter { $0.bundleIdentifier.map(goal) ?? .none != .none } }
+
     static func started(_ app: NSRunningApplication) {
         guard let id = app.bundleIdentifier, goal(of: id) != .none else { return }
         apply(goal(of: id), to: app.processIdentifier)

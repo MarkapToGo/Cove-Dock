@@ -44,6 +44,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Drives.shared.start()
         OpenApps.shared.start()
         Signals.shared.start()
+        // Apps that were opened before this Dock, for example at login, don't tell that they start.
+        for app in Desktops.waiting(NSWorkspace.shared.runningApplications) { Desktops.started(app) }
         build()
         followSettings()
         Updater.shared.start()

@@ -756,7 +756,7 @@ import Testing
         defer { panel.close() }
         // The machines of GitHub draw much slower.
         let isSlow = ProcessInfo.processInfo.environment["CI"] != nil
-        try await Task.sleep(for: .milliseconds(isSlow ? 2000 : 200))
+        try await settle(model, host)
         let height = host.bounds.height, width = host.bounds.width
         func send(_ kind: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) async throws {
             let event = try #require(NSEvent.mouseEvent(with: kind, location: NSPoint(x: x, y: height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
@@ -792,6 +792,18 @@ import Testing
         #expect(told == ["1 show", "menu 1", "2 close", "2 shrink", "2 fill", "forceQuit", "forceQuit", "quit", "hide", "closeAll", "drag 1", "drop 1"], "\(told)")
     }
 
+    /// Until all windows have their place and nothing moves any more. With much else to do, that takes longer.
+    private func settle(_ model: PreviewModel, _ host: NSView) async throws {
+        var same = 0, last = model.places
+        for _ in 0..<150 where same < 3 {
+            try await Task.sleep(for: .milliseconds(20))
+            host.layoutSubtreeIfNeeded()
+            let now = model.places, isWhole = model.isList || model.windows.allSatisfy { now[$0.id] != nil }
+            same = isWhole && now == last ? same + 1 : 0
+            last = now
+        }
+    }
+
     /// The pointer stays where it is while the window under it is closed and the next one takes its place.
     @Test func theNextWindowIsUnderThePointerAfterClosingOne() async throws {
         let model = PreviewModel(app: DockApp(id: "a", path: "/System/Applications/Notes.app"), height: 130, room: 1200)
@@ -804,13 +816,13 @@ import Testing
         panel.contentView = host
         panel.orderFrontRegardless()
         defer { panel.close() }
-        try await Task.sleep(for: .milliseconds(ProcessInfo.processInfo.environment["CI"] == nil ? 200 : 2000))
+        try await settle(model, host)
         let first = try #require(model.places[1]), point = panel.convertPoint(toScreen: NSPoint(x: first.midX, y: host.bounds.height - first.midY))
         host.look(at: point)
         #expect(model.pointed == 1)
         model.set(items([2, 3]))
         host.layoutSubtreeIfNeeded()
-        try await Task.sleep(for: .milliseconds(ProcessInfo.processInfo.environment["CI"] == nil ? 100 : 1000))
+        try await settle(model, host)
         host.look(at: point)
         #expect(model.pointed == 2)
         host.look(at: NSPoint(x: 10, y: 10))
@@ -844,7 +856,7 @@ import Testing
             model.set(now)
             host.layoutSubtreeIfNeeded()
             panel.setContentSize(host.fittingSize)
-            try await Task.sleep(for: .milliseconds(isSlow ? 400 : 40))
+            try await settle(model, host)
             #expect(model.rows.flatMap(\.self).map(\.id) == now.map(\.0.id), "every window once, in its order")
             #expect(model.pictures.keys.allSatisfy { known[$0] != nil })
             #expect(host.fittingSize.width <= 960 && host.fittingSize.height <= 700)

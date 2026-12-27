@@ -95,10 +95,12 @@ enum DockActions {
 
     /// Files go to the Trash, where Put Back works. Disks are ejected.
     private static func trash(_ files: [URL]) {
-        let disks = files.filter { (try? $0.resourceValues(forKeys: [.isVolumeKey]))?.isVolume == true }
-        var failed: [String] = []
-        for disk in disks { do { try NSWorkspace.shared.unmountAndEjectDevice(at: disk) } catch { failed.append(disk.lastPathComponent) } }
-        let others = files.filter { !disks.contains($0) }
+        func path(_ file: URL) -> String { let path = file.path(percentEncoded: false); return path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path }
+        // Known ones are not asked: a server that doesn't answer would hold up the Dock.
+        let all = Drives.shared.all, disks = files.filter { file in all.contains { $0.path == path(file) } || (try? file.resourceValues(forKeys: [.isVolumeKey]))?.isVolume == true }
+        let others = files.filter { !disks.contains($0) }, paths = disks.map(path)
+        // Let the drag end first. There may be a question.
+        if !paths.isEmpty { Task { for one in Drives.once(paths, in: all) { Drives.shared.eject(one, chosen: paths) } } }
         if !others.isEmpty {
             NSWorkspace.shared.recycle(others) { _, problem in
                 Task { @MainActor in
@@ -107,7 +109,6 @@ enum DockActions {
                 }
             }
         }
-        if !failed.isEmpty { alert(text("Some disks could not be ejected."), failed.joined(separator: "\n"), [text("OK")]) }
     }
 
     /// Finder does the emptying, after a question. macOS asks once whether this Dock may tell Finder to do so.

@@ -61,9 +61,16 @@ final class Drives {
         return all.filter { $0.path != path && $0.device == device }
     }
 
-    func eject(_ path: String) {
-        let name = OpenApps.shared.displayName(path), others = Self.others(path, in: all)
-        var isWhole = all.first { $0.path == path }?.isLocal != false
+    /// One of each disk, because the others on it go along.
+    static func once(_ paths: [String], in all: [Drive]) -> [String] {
+        paths.enumerated().filter { index, path in !others(path, in: all).contains { paths[..<index].contains($0.path) } }.map(\.element)
+    }
+
+    /// Nobody has to be asked about those that are `chosen` as well.
+    func eject(_ path: String, chosen: [String] = []) {
+        let name = OpenApps.shared.displayName(path), others = Self.others(path, in: all).filter { !chosen.contains($0.path) }
+        // A volume that doesn't stand here goes alone. Others on its disk could not be asked about.
+        var isWhole = all.first { $0.path == path }?.isLocal == true
         if !others.isEmpty {
             let names = others.map { OpenApps.shared.displayName($0.path) }.joined(separator: ", ")
             switch DockActions.alert(text("Eject everything on this disk?"), String(format: text("These are on the same disk as “%@”: %@"), name, names), [text("Eject All"), text("Cancel"), String(format: text("Only “%@”"), name)]) {
