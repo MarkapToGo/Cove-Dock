@@ -118,3 +118,6 @@
 "Set up like Apple’s Dock?" = "Wie das Dock von Apple einrichten?";
 "The apps, folders and settings of this Dock are replaced by those of Apple’s Dock." = "Die Apps, Ordner und Einstellungen dieses Docks werden durch die vom Dock von Apple ersetzt.";
 "Version" = "Version";
+"Hide Apple’s Dock?" = "Dock von Apple ausblenden?";
+"Otherwise both Docks appear at the same edge of the screen. Apple’s Dock comes back when you quit Cove Dock, and you can change this in the settings at any time." = "Sonst erscheinen beide Docks am selben Bildschirmrand. Das Dock von Apple kommt zurück, wenn du Cove Dock beendest, und du kannst das jederzeit in den Einstellungen ändern.";
+"Not Now" = "Jetzt nicht";

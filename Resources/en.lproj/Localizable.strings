@@ -118,3 +118,6 @@
 "Set up like Apple’s Dock?" = "Set up like Apple’s Dock?";
 "The apps, folders and settings of this Dock are replaced by those of Apple’s Dock." = "The apps, folders and settings of this Dock are replaced by those of Apple’s Dock.";
 "Version" = "Version";
+"Hide Apple’s Dock?" = "Hide Apple’s Dock?";
+"Otherwise both Docks appear at the same edge of the screen. Apple’s Dock comes back when you quit Cove Dock, and you can change this in the settings at any time." = "Otherwise both Docks appear at the same edge of the screen. Apple’s Dock comes back when you quit Cove Dock, and you can change this in the settings at any time.";
+"Not Now" = "Not Now";

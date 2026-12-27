@@ -118,3 +118,6 @@
 "Set up like Apple’s Dock?" = "要设置得像 Apple 的程序坞一样吗？";
 "The apps, folders and settings of this Dock are replaced by those of Apple’s Dock." = "此程序坞的 App、文件夹和设置将被 Apple 程序坞的取代。";
 "Version" = "版本";
+"Hide Apple’s Dock?" = "隐藏Apple的程序坞？";
+"Otherwise both Docks appear at the same edge of the screen. Apple’s Dock comes back when you quit Cove Dock, and you can change this in the settings at any time." = "否则两个程序坞会出现在屏幕的同一边缘。退出Cove Dock后，Apple的程序坞会恢复，你也可以随时在设置中更改。";
+"Not Now" = "以后再说";

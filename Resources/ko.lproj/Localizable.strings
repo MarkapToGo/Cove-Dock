@@ -118,3 +118,6 @@
 "Set up like Apple’s Dock?" = "Apple Dock처럼 설정하겠습니까?";
 "The apps, folders and settings of this Dock are replaced by those of Apple’s Dock." = "이 Dock의 앱, 폴더 및 설정이 Apple Dock의 것으로 대치됩니다.";
 "Version" = "버전";
+"Hide Apple’s Dock?" = "Apple Dock을 가리겠습니까?";
+"Otherwise both Docks appear at the same edge of the screen. Apple’s Dock comes back when you quit Cove Dock, and you can change this in the settings at any time." = "가리지 않으면 두 Dock이 화면의 같은 가장자리에 나타납니다. Cove Dock을 종료하면 Apple Dock이 다시 나타나며, 설정에서 언제든지 변경할 수 있습니다.";
+"Not Now" = "나중에";

@@ -95,13 +95,13 @@ import Testing
 
     @Test func itStartsOutLikeApplesDock() async throws {
         await withChoices {
-            Choices.prepare()
+            #expect(Choices.prepare(), "the very first start")
             let apple = Choices.apple
             #expect(Choices.kept == apple.apps && Choices.side == apple.side && Choices.isOn(Choices.growsKey) == apple.isGrowing)
             #expect(Choices.tile == min(max(apple.tile, 16), 128) && !Choices.folders.isEmpty)
             // The second start changes nothing the user has done since.
             Choices.kept = [DockApp(id: "a", path: "/a.app")]
-            Choices.prepare()
+            #expect(!Choices.prepare())
             #expect(Choices.kept.map(\.id) == ["a"])
         }
     }

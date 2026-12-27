@@ -118,3 +118,6 @@
 "Set up like Apple’s Dock?" = "Настроить как Dock от Apple?";
 "The apps, folders and settings of this Dock are replaced by those of Apple’s Dock." = "Приложения, папки и настройки этого Dock будут заменены теми, что в Dock от Apple.";
 "Version" = "Версия";
+"Hide Apple’s Dock?" = "Скрыть Dock от Apple?";
+"Otherwise both Docks appear at the same edge of the screen. Apple’s Dock comes back when you quit Cove Dock, and you can change this in the settings at any time." = "Иначе оба Dock будут появляться у одного края экрана. Dock от Apple вернётся, когда вы завершите Cove Dock, а изменить это можно в настройках в любое время.";
+"Not Now" = "Не сейчас";

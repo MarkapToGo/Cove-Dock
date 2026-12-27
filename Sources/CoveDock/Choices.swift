@@ -13,9 +13,12 @@ enum Choices {
 
     static var apple: AppleDock { AppleDock(UserDefaults(suiteName: "com.apple.dock")?.dictionaryRepresentation() ?? [:]) }
 
-    static func prepare() {
+    /// Tells whether this is the very first start.
+    @discardableResult static func prepare() -> Bool {
         store.register(defaults: [jumpsKey: true, dotsKey: true, everyScreenKey: true, previewsKey: true, peekKey: true, menuIconKey: true, previewHeightKey: 130.0, sideKey: DockSide.bottom.rawValue, tileKey: 64.0, largestKey: 100.0])
-        if store.data(forKey: "Kept") == nil { copyApple() }
+        guard store.data(forKey: "Kept") == nil else { return false }
+        copyApple()
+        return true
     }
 
     /// 0 shows only the titles.

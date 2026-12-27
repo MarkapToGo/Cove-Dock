@@ -118,3 +118,6 @@
 "Set up like Apple’s Dock?" = "AppleのDockと同じように設定しますか？";
 "The apps, folders and settings of this Dock are replaced by those of Apple’s Dock." = "このDockのアプリ、フォルダ、設定は、AppleのDockのものに置き換えられます。";
 "Version" = "バージョン";
+"Hide Apple’s Dock?" = "AppleのDockを非表示にしますか？";
+"Otherwise both Docks appear at the same edge of the screen. Apple’s Dock comes back when you quit Cove Dock, and you can change this in the settings at any time." = "非表示にしない場合、2つのDockが画面の同じ端に表示されます。AppleのDockはCove Dockを終了すると元に戻ります。この設定はいつでも変更できます。";
+"Not Now" = "今はしない";

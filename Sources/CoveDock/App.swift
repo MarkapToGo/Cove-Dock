@@ -25,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        Choices.prepare()
+        let isFirst = Choices.prepare()
         menu.show()
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(changedScreens), name: NSApplication.didChangeScreenParametersNotification, object: nil)
@@ -47,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         followSettings()
         // Shown for a moment, so that it is clear where it is.
         for dock in docks { dock.peek() }
+        if isFirst { DispatchQueue.main.async { self.welcome() } }
         // The pointer has to be noticed everywhere, or a hidden Dock would never come out.
         let kinds: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseUp, .flagsChanged]
         if let monitor = NSEvent.addGlobalMonitorForEvents(matching: kinds, handler: { [weak self] _ in MainActor.assumeIsolated { self?.pointerMoved() } }) { monitors.append(monitor) }
@@ -107,6 +108,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func apply() {
         if !isUpToDate { build() } else { for dock in docks { dock.apply() } }
         followSettings()
+    }
+
+    /// The only question at the very first start, because two Docks at the same edge get in each other's way.
+    private func welcome() {
+        let answer = DockActions.alert(text("Hide Apple’s Dock?"), text("Otherwise both Docks appear at the same edge of the screen. Apple’s Dock comes back when you quit Cove Dock, and you can change this in the settings at any time."), [text("Hide Apple’s Dock"), text("Not Now")])
+        guard answer == .alertFirstButtonReturn else { return }
+        AppleDockKeeper.isWanted = true
+        Choices.changed()
     }
 
     private func followSettings() {
