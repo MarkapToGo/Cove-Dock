@@ -214,6 +214,10 @@ import Testing
         view.takeKeys()
         try press(53)
         #expect(clicked.count == 3 && ended == 4)
+        // A right click takes the keys away as well, here next to the icons, where no menu opens.
+        view.takeKeys()
+        view.rightMouseDown(with: try #require(NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: 1, y: 40), modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        #expect(!view.hasKeys && ended == 5)
     }
 
     /// The selected icon has its name next to it, and is the largest one.
@@ -533,6 +537,8 @@ import Testing
     }
 
     @Test func aStackIsUpToDateAfterItsFolderWasMadeAnew() async throws {
+        try await ChoicesTurn.take()
+        defer { ChoicesTurn.give() }
         let folder = FileManager.default.temporaryDirectory.appending(path: "CoveDockTest-\(UUID().uuidString)"), path = folder.path, files = FileManager.default, stacks = FolderStacks.shared, before = Choices.folders
         defer { Choices.folders = before; try? files.removeItem(at: folder) }
         try files.createDirectory(at: folder, withIntermediateDirectories: true)

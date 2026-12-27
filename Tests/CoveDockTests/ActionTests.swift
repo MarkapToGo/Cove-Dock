@@ -3,12 +3,24 @@ import Testing
 @testable import CoveDock
 @testable import DockCore
 
+/// Tests that wait in between while the choices are changed take turns. There is only one set of them.
+@MainActor enum ChoicesTurn {
+    private static var isTaken = false
+    static func take() async throws {
+        while isTaken { try await Task.sleep(for: .milliseconds(10)) }
+        isTaken = true
+    }
+    static func give() { isTaken = false }
+}
+
 /// What happens when something is chosen in a menu or let go over the Dock. Only throwaway files and the choices of the test itself.
 @MainActor @Suite(.serialized) struct ActionTests {
     private static let keys = ["Tile", "Largest", "Grows", "Side", "Hides", "Jumps", "Dots", "Recent", "MinimizesIntoApp", "Kept", "Folders", "FolderViews", "FolderLooks", "FolderOrders", "RecentApps"]
 
     /// The choices are as before afterwards.
-    private func withChoices(_ body: () async throws -> Void) async rethrows {
+    private func withChoices(_ body: () async throws -> Void) async throws {
+        try await ChoicesTurn.take()
+        defer { ChoicesTurn.give() }
         let store = UserDefaults.standard, before = Self.keys.map { store.object(forKey: $0) }
         defer { for (key, value) in zip(Self.keys, before) { store.set(value, forKey: key) } }
         for key in Self.keys { store.removeObject(forKey: key) }
@@ -93,8 +105,32 @@ import Testing
         }
     }
 
+    /// An app asks while the pointer rests on the Dock: it stays. If it only came out under a resting pointer, it goes again.
+    @Test func theDockStaysUnderThePointer() async throws {
+        let isSlow = ProcessInfo.processInfo.environment["CI"] != nil
+        try await withChoices {
+            UserDefaults.standard.set(true, forKey: Choices.hidesKey)
+            let screen = try #require(NSScreen.screens.first), dock = DockController(screen: screen)
+            defer { dock.close() }
+            func wait() async throws { try await Task.sleep(for: .milliseconds(isSlow ? 1500 : 400)) }
+            let edge = NSPoint(x: screen.frame.midX, y: screen.frame.minY + 1), elsewhere = NSPoint(x: screen.frame.midX, y: screen.frame.midY)
+            dock.pointerMoved(to: edge, hides: true, grows: true)
+            #expect(dock.view.isShown)
+            dock.peek(.milliseconds(50))
+            try await wait()
+            #expect(dock.view.isShown && dock.view.pointer != nil)
+            dock.pointerMoved(to: elsewhere, hides: true, grows: true)
+            #expect(!dock.view.isShown)
+            dock.peek(.milliseconds(50))
+            #expect(dock.view.isShown)
+            // Other tests keep the Mac busy, so it can take a moment.
+            for _ in 0..<100 where dock.view.isShown { try await Task.sleep(for: .milliseconds(50)) }
+            #expect(!dock.view.isShown)
+        }
+    }
+
     @Test func itStartsOutLikeApplesDock() async throws {
-        await withChoices {
+        try await withChoices {
             #expect(Choices.prepare(), "the very first start")
             let apple = Choices.apple
             #expect(Choices.kept == apple.apps && Choices.side == apple.side && Choices.isOn(Choices.growsKey) == apple.isGrowing)
@@ -107,7 +143,7 @@ import Testing
     }
 
     @Test func movedAndRemovedThingsStayThatWay() async throws {
-        await withChoices {
+        try await withChoices {
             let one = DockApp(id: "one", path: "/1.app"), two = DockApp(id: "two", path: "/2.app")
             Choices.kept = [one, two]
             Choices.folders = ["/usr", "/tmp"]

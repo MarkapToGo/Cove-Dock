@@ -277,7 +277,7 @@ final class DockView: NSView {
         self.link = link
     }
 
-    func stop() { link?.invalidate(); link = nil; holding?.cancel() }
+    func stop() { link?.invalidate(); link = nil; holding?.cancel(); springing?.cancel() }
 
     @objc private func step(_ link: CADisplayLink) {
         let now = CACurrentMediaTime()
@@ -683,6 +683,7 @@ final class DockView: NSView {
     }
 
     override func rightMouseDown(with event: NSEvent) {
+        giveKeys()
         if let tile = tile(at: convert(event.locationInWindow, from: nil)) { showMenu(tile) }
     }
 

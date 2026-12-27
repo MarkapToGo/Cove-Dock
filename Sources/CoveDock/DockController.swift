@@ -121,6 +121,8 @@ final class DockController {
             guard let self, !Task.isCancelled else { return }
             leaving = nil
             if view.isBusy { return leave(after: .milliseconds(300)) }
+            // The pointer rests on it. It goes once the pointer does.
+            if view.pointer != nil { return }
             view.isShown = false
             view.pointer = nil
         }

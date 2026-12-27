@@ -99,7 +99,7 @@ You need macOS 26 or later. So far it is only tested on macOS 27 with Apple sili
 | Accessibility | Closing, minimizing and moving windows, and minimized windows in the Dock. macOS 27 lists it as "System & App Protection Override". |
 
 > [!TIP]
-> Apple's Dock is only hidden. It comes back with your settings when you quit Cove Dock, and also if it crashes. If it ever stays away, press ⌥⌘D.
+> At the very first start Cove Dock asks whether to hide Apple's Dock. It is only hidden: it comes back with your settings when you quit Cove Dock, and also if it crashes. If it ever stays away, press ⌥⌘D.
 
 <details>
 <summary>More for developers</summary>
