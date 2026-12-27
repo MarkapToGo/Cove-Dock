@@ -117,6 +117,7 @@ You need macOS 26 or later. So far it is only tested on macOS 27 with Apple sili
 |:--|:--|
 | `./scripts/test.sh` | Runs the tests |
 | `./scripts/make-dmg.sh` | Packs the built app into an installer |
+| `./scripts/build-signed.sh` | Builds the app with the project's certificate, so that permissions stay after an update |
 | `./scripts/install.sh` | Puts the built app into Applications |
 | `./scripts/make-icon.sh` | Compiles the icon after a change in Icon Composer (needs Xcode) |
 | `./scripts/pictures.sh` | Draws the pictures on this page |
